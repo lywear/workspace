@@ -12,9 +12,9 @@ export function bounds(cards: Card[]) {
 export function fit(cards: Card[], w: number, h: number): Camera {
   if (!cards.length) return { x: w / 2, y: h / 2, scale: 1 }
   const box = bounds(cards)
-  const area = Math.max(140, h - 246)
+  const area = Math.max(140, h - 164)
   const scale = Math.max(.12, Math.min(1, Math.max(100, w - 120) / box.w, area / box.h))
-  return { x: (w - box.w * scale) / 2 - box.x * scale, y: 156 + (area - box.h * scale) * .28 - box.y * scale, scale }
+  return { x: (w - box.w * scale) / 2 - box.x * scale, y: 56 + (area - box.h * scale) / 2 - box.y * scale, scale }
 }
 
 export function edgePath(from: Card, to: Card) {

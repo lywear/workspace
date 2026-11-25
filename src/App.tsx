@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Archive, Boxes, ChevronRight, CircleCheck, CircleAlert, Clapperboard, Ellipsis, FolderKanban, GraduationCap, House, Inbox, Layers3, LoaderCircle, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { Archive, Boxes, ChevronLeft, ChevronRight, CircleCheck, CircleAlert, Clapperboard, Ellipsis, FolderKanban, GraduationCap, House, Inbox, Layers3, LoaderCircle, Pencil, Plus, Trash2, X } from 'lucide-react'
 import Canvas from './Canvas'
+import { BoardPreview } from './BoardPreview'
+import { useSidebarMotion } from './sidebarMotion'
 import { colors, uid, type Board, type Camera } from './model'
 import { loadWorkspace, saveWorkspace } from './storage'
 
@@ -19,7 +21,7 @@ export default function App() {
   const [boards, setBoards] = useState<Board[]>([])
   const [active, setActive] = useState('')
   const [loaded, setLoaded] = useState(false)
-  const [collapsed, setCollapsed] = useState(false)
+  const [collapsed, setCollapsed] = useState(() => matchMedia('(max-width: 530px)').matches)
   const [saveState, setSaveState] = useState<'saving' | 'saved' | 'error'>('saving')
   const [retry, setRetry] = useState(0)
   const [boardMenu, setBoardMenu] = useState(false)
@@ -29,6 +31,7 @@ export default function App() {
   const board = boards.find(item => item.id === active)
   const history = histories.current.get(active)
   const section = sections.find(item => item.id === active)
+  const sidebar = useSidebarMotion(collapsed, board ? 'sandbox' : active)
 
   useEffect(() => {
     if (loaded) return
@@ -112,28 +115,29 @@ export default function App() {
   }
 
   return <div className={`shell${collapsed ? ' collapsed' : ''}`}>
-    <aside className="sidebar">
+    <aside ref={sidebar} className="sidebar">
       <button className="brand" onClick={() => navigate('home')} title="Workspace — Главная">
         <div className="brand-icon"><Layers3 size={20} strokeWidth={2.2} /></div>
-        <span>Workspace<small>Личное пространство</small></span>
+        <span data-sidebar-label>Workspace</span>
       </button>
       <div className="sidebar-inner">
         <div className="navigation">
-          <h2>Пространства</h2>
+          <h2 data-sidebar-label>Пространства</h2>
           <nav aria-label="Пространства">
-            {sections.map(({ id, title, icon: Icon }) => <button key={id} title={title} onClick={() => navigate(id)}
+            <div className="nav-highlight" aria-hidden="true" />
+            {sections.map(({ id, title, icon: Icon }) => <button key={id} title={title} aria-label={title} onClick={() => navigate(id)}
               className={`nav-item${active === id || (id === 'sandbox' && board) ? ' nav-active' : ''}`} aria-current={active === id ? 'page' : undefined}>
-              <Icon size={17} strokeWidth={1.7} /><span>{title}</span>
+              <Icon size={17} strokeWidth={1.7} /><span data-sidebar-label>{title}</span>
             </button>)}
           </nav>
         </div>
         <div className="sidebar-divider" />
         <div className="board-list">
-          <div className="board-list-title"><h2>Мои доски</h2><button className="icon-button" title="Новая доска" aria-label="Новая доска" disabled={!loaded} onClick={() => setDialog({ type: 'create' })}><Plus size={17} /></button></div>
+          <div className="board-list-title"><h2 data-sidebar-label>Мои доски</h2><button className="icon-button" title="Новая доска" aria-label="Новая доска" disabled={!loaded} onClick={() => setDialog({ type: 'create' })}><Plus size={17} /></button></div>
           <nav aria-label="Мои доски">
             {boards.map(item => <div key={item.id} className={`board-row${active === item.id ? ' current-board' : ''}`}>
-              <button className="board-link" onClick={() => navigate(item.id)} title={item.name} aria-current={active === item.id ? 'page' : undefined}>
-                <span className="board-dot" style={{ background: item.color }} /><span>{item.name}</span>
+              <button className="board-link" onClick={() => navigate(item.id)} title={item.name} aria-label={item.name} aria-current={active === item.id ? 'page' : undefined}>
+                <FolderKanban size={16} strokeWidth={1.65} /><span data-sidebar-label>{item.name}</span>
               </button>
               <button className="icon-button board-more" aria-label={`Действия доски «${item.name}»`} title="Действия доски" onClick={() => {
                 if (active !== item.id) setActive(item.id)
@@ -144,8 +148,8 @@ export default function App() {
         </div>
       </div>
       <footer className="sidebar-footer">
-        <button className="nav-item" onClick={() => setCollapsed(!collapsed)} title={collapsed ? 'Развернуть панель' : 'Свернуть панель'} aria-expanded={!collapsed}>
-          {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}<span>Свернуть панель</span>
+        <button className="nav-item" onClick={() => setCollapsed(!collapsed)} title={collapsed ? 'Развернуть панель' : 'Свернуть панель'} aria-label={collapsed ? 'Развернуть панель' : 'Свернуть панель'} aria-expanded={!collapsed}>
+          <ChevronLeft className="collapse-chevron" size={17} /><span data-sidebar-label>Свернуть панель</span>
         </button>
       </footer>
     </aside>
@@ -154,7 +158,7 @@ export default function App() {
         <div className="breadcrumbs">
           {board ? <>
             <span className="breadcrumb-section"><Boxes size={16} /><span>Песочница</span></span>
-            <ChevronRight size={14} /><span className="breadcrumb-current">{board.name}</span>
+            <ChevronRight size={14} /><h1 className="breadcrumb-current">{board.name}</h1>
           </> : section && <><section.icon size={16} /><span className="breadcrumb-current">{section.title}</span></>}
         </div>
         <div className="topbar-actions">
@@ -176,7 +180,7 @@ export default function App() {
         undo={() => restore('undo')} redo={() => restore('redo')} canUndo={Boolean(history?.past.length)} canRedo={Boolean(history?.future.length)} />
         : active === 'home' ? <Home boards={boards} navigate={navigate} create={() => setDialog({ type: 'create' })} />
           : loaded && <div className="placeholder">
-            <div className="space-icon">{section && <section.icon size={28} />}</div>
+            <div className="space-icon">{section && <section.icon size={25} strokeWidth={1.5} />}</div>
             <h1>{section?.title}</h1><p>{section?.description}</p>
             {active === 'sandbox' ? <button className="button primary" onClick={() => setDialog({ type: 'create' })}><Plus size={16} /> Новая доска</button> : <span className="placeholder-tag">В разработке</span>}
           </div>}
@@ -188,17 +192,18 @@ export default function App() {
 function Home({ boards, navigate, create }: { boards: Board[]; navigate: (id: string) => void; create: () => void }) {
   const recent = [...boards].sort((a, b) => b.updated - a.updated)
   return <div className="home">
-    <header><div className="board-eyebrow"><Layers3 size={15} /> Workspace</div><h1>Главная</h1><p>Личное пространство для учёбы, творчества и идей.</p></header>
-    <section><h2>Пространства</h2><div className="home-grid">
-      {sections.slice(1).map(({ id, title, icon: Icon, description }) => <button key={id} onClick={() => navigate(id)} className="space-tile">
-        <div className="space-icon"><Icon size={20} /></div><strong>{title}</strong><span>{description}</span>
-      </button>)}
-    </div></section>
-    <section><div className="home-section-title"><h2>Недавние доски</h2><button className="button" onClick={create}><Plus size={16} /> Новая доска</button></div>
-      <div className="home-grid">{recent.length ? recent.map(item => <button key={item.id} onClick={() => navigate(item.id)} className="recent-tile">
-        <FolderKanban size={19} style={{ color: item.color }} /><span>{item.name}</span><ChevronRight size={15} />
-      </button>) : <p className="muted">Досок пока нет.</p>}</div>
-    </section>
+    <div className="home-content">
+      <header><h1>Главная</h1><button className="button primary" onClick={create}><Plus size={17} /> Новая доска</button></header>
+      <section aria-labelledby="recent-heading">
+        <h2 id="recent-heading">Недавние доски</h2>
+        {recent.length ? <div className="home-grid">{recent.map(item =>
+          <button key={item.id} onClick={() => navigate(item.id)} className="recent-tile">
+            <BoardPreview board={item} />
+            <span className="recent-summary"><FolderKanban size={17} strokeWidth={1.65} /><span>{item.name}</span><ChevronRight size={15} /></span>
+          </button>
+        )}</div> : <p className="home-empty">Здесь появятся ваши доски.</p>}
+      </section>
+    </div>
   </div>
 }
 

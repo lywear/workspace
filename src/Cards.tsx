@@ -3,7 +3,7 @@ import { ArrowUpRight, Check, ImagePlus, Pencil, Plus, Trash2, X } from 'lucide-
 import { kinds, safeUrl, uid, type Card } from './model'
 import { kindIcons } from './icons'
 
-function useImage(image: Card['image']) {
+export function useImage(image: Card['image']) {
   const [source, setSource] = useState('')
   useEffect(() => {
     if (!(image instanceof Blob)) return
