@@ -100,7 +100,7 @@ main { min-width: 0; display: flex; flex-direction: column; height: 100%; }
 .canvas.pan, .canvas.pan .card { cursor: grab; }
 .canvas.panning, .canvas.panning .card { cursor: grabbing; }
 .canvas.linking, .canvas.linking .card { cursor: crosshair; }
-.world { position: absolute; inset: 0 auto auto 0; width: 0; height: 0; transform-origin: 0 0; z-index: 1; }
+.world { position: absolute; inset: 0 auto auto 0; width: 0; height: 0; will-change: transform; transform-origin: 0 0; z-index: 1; }
 .connections { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
 .connections circle { fill: #a288c9; }
 .edge-path { fill: none; stroke: #775f9e; stroke-width: 1.45; }
@@ -124,11 +124,11 @@ main { min-width: 0; display: flex; flex-direction: column; height: 100%; }
 .card-sticky .card-kicker, .card-sticky .card-kicker svg { color: #c2a9e7; }
 .card-sticky h2 { color: #e5d5fc; margin-bottom: 11px; font-size: 16px; }
 .card-sticky .card-body { color: #ebdefb; font-size: 21px; line-height: 1.29; letter-spacing: -.04em; font-weight: 540; }
-.card-image { display: block; width: 100%; flex: 1; min-height: 15px; object-fit: cover; object-position: center 52%; border-radius: 6px; background: #312b38; margin-bottom: 12px; pointer-events: none; }
+.card-media { display: block; width: 100%; flex: 1; min-height: 15px; object-fit: cover; object-position: center 52%; border-radius: 6px; background: #312b38; margin-bottom: 12px; pointer-events: none; }
 .image-empty { display: grid; place-items: center; color: var(--quiet); }
-.card-image + .card-content { flex: 0 1 auto; }
-.card-image + .card-content h2 { font-size: 15px; margin-bottom: 3px; }
-.card-image + .card-content .card-body { font-size: 11px; }
+.card-media + .card-content { flex: 0 1 auto; }
+.card-media + .card-content h2 { font-size: 15px; margin-bottom: 3px; }
+.card-media + .card-content .card-body { font-size: 11px; }
 .card-checklist h2 { margin-bottom: 12px; }
 .checklist { display: grid; gap: 9px; }
 .checklist label { position: relative; display: flex; align-items: flex-start; gap: 9px; font-size: 12px; color: #c7c0d0; cursor: pointer; line-height: 16px; overflow-wrap: anywhere; }
