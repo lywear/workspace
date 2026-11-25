@@ -1,0 +1,217 @@
+import { useEffect, useRef, useState } from 'react'
+import { Archive, Boxes, ChevronRight, CircleCheck, CircleAlert, Clapperboard, Ellipsis, FolderKanban, GraduationCap, House, Inbox, Layers3, LoaderCircle, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Trash2, X } from 'lucide-react'
+import Canvas from './Canvas'
+import { colors, demo, uid, type Board, type Camera } from './model'
+import { loadWorkspace, saveWorkspace } from './storage'
+
+const sections = [
+  { id: 'home', title: 'Главная', icon: House, description: '' },
+  { id: 'inbox', title: 'Входящие', icon: Inbox, description: 'Место для быстрых записей и материалов.' },
+  { id: 'studio', title: 'Контент-студия', icon: Clapperboard, description: 'Пространство для творческих проектов.' },
+  { id: 'study', title: 'Учебный центр', icon: GraduationCap, description: 'Пространство для учёбы и конспектов.' },
+  { id: 'sandbox', title: 'Песочница', icon: Boxes, description: 'Интерактивные доски для свободной работы.' },
+  { id: 'library', title: 'Библиотека', icon: Archive, description: 'Место для полезных материалов и ссылок.' },
+] as const
+type History = { past: Board[]; future: Board[] }
+type BoardDialog = { type: 'create' } | { type: 'rename' | 'delete'; board: Board }
+
+export default function App() {
+  const [boards, setBoards] = useState<Board[]>([])
+  const [active, setActive] = useState('')
+  const [loaded, setLoaded] = useState(false)
+  const [collapsed, setCollapsed] = useState(false)
+  const [saveState, setSaveState] = useState<'saving' | 'saved' | 'error'>('saving')
+  const [retry, setRetry] = useState(0)
+  const [boardMenu, setBoardMenu] = useState(false)
+  const [dialog, setDialog] = useState<BoardDialog>()
+  const histories = useRef(new Map<string, History>())
+  const lastSaved = useRef(0)
+  const board = boards.find(item => item.id === active)
+  const history = histories.current.get(active)
+  const section = sections.find(item => item.id === active)
+
+  useEffect(() => {
+    loadWorkspace().then(workspace => {
+      setBoards(workspace.boards)
+      setActive(workspace.active)
+      setLoaded(true)
+    }).catch(() => {
+      setBoards([demo])
+      setActive(demo.id)
+      setLoaded(true)
+    })
+  }, [])
+
+  useEffect(() => {
+    if (!loaded) return
+    const version = ++lastSaved.current
+    setSaveState('saving')
+    saveWorkspace({ boards, active }).then(() => {
+      if (lastSaved.current === version) setSaveState('saved')
+    }).catch(() => {
+      if (lastSaved.current === version) setSaveState('error')
+    })
+  }, [boards, active, loaded, retry])
+
+  useEffect(() => {
+    if (!boardMenu) return
+    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setBoardMenu(false) }
+    window.addEventListener('keydown', close)
+    return () => window.removeEventListener('keydown', close)
+  }, [boardMenu])
+
+  function navigate(destination: string) {
+    setBoardMenu(false)
+    if (destination === 'sandbox') {
+      if (board) return
+      const recent = [...boards].sort((a, b) => b.updated - a.updated)[0]
+      setActive(recent?.id ?? 'sandbox')
+    } else setActive(destination)
+  }
+
+  function apply(next: Board) {
+    if (!board) return
+    const stack = histories.current.get(board.id) ?? { past: [], future: [] }
+    stack.past = [...stack.past.slice(-79), board]
+    stack.future = []
+    histories.current.set(board.id, stack)
+    setBoards(current => current.map(item => item.id === next.id ? { ...next, camera: item.camera, updated: Date.now() } : item))
+  }
+
+  function restore(direction: 'undo' | 'redo') {
+    if (!board || !history) return
+    const source = direction === 'undo' ? history.past : history.future
+    const target = direction === 'undo' ? history.future : history.past
+    const next = source.pop()
+    if (!next) return
+    target.push(board)
+    setBoards(current => current.map(item => item.id === next.id ? { ...item, cards: next.cards, connections: next.connections, updated: Date.now() } : item))
+  }
+
+  function storeCamera(id: string, camera: Camera) {
+    setBoards(current => current.map(item => item.id === id ? { ...item, camera } : item))
+  }
+
+  function submitBoard(name: string) {
+    if (dialog?.type === 'create') {
+      const next: Board = { id: uid(), name, color: colors[boards.length % colors.length], updated: Date.now(), cards: [], connections: [] }
+      setBoards(current => [...current, next])
+      navigate(next.id)
+    } else if (dialog?.type === 'rename') {
+      const id = dialog.board.id
+      setBoards(current => current.map(item => item.id === id ? { ...item, name, updated: Date.now() } : item))
+    } else if (dialog?.type === 'delete') {
+      const id = dialog.board.id
+      const remaining = boards.filter(item => item.id !== id)
+      histories.current.delete(id)
+      setBoards(remaining)
+      if (active === id) navigate(remaining[0]?.id ?? 'sandbox')
+    }
+    setDialog(undefined)
+  }
+
+  return <div className={`shell${collapsed ? ' collapsed' : ''}`}>
+    <aside className="sidebar">
+      <button className="brand" onClick={() => navigate('home')} title="Workspace — Главная">
+        <div className="brand-icon"><Layers3 size={20} strokeWidth={2.2} /></div>
+        <span>Workspace<small>Личное пространство</small></span>
+      </button>
+      <div className="sidebar-inner">
+        <div className="navigation">
+          <h2>Пространства</h2>
+          <nav aria-label="Пространства">
+            {sections.map(({ id, title, icon: Icon }) => <button key={id} title={title} onClick={() => navigate(id)}
+              className={`nav-item${active === id || (id === 'sandbox' && board) ? ' nav-active' : ''}`} aria-current={active === id ? 'page' : undefined}>
+              <Icon size={17} strokeWidth={1.7} /><span>{title}</span>
+            </button>)}
+          </nav>
+        </div>
+        <div className="sidebar-divider" />
+        <div className="board-list">
+          <div className="board-list-title"><h2>Мои доски</h2><button className="icon-button" title="Новая доска" aria-label="Новая доска" onClick={() => setDialog({ type: 'create' })}><Plus size={17} /></button></div>
+          <nav aria-label="Мои доски">
+            {boards.map(item => <div key={item.id} className={`board-row${active === item.id ? ' current-board' : ''}`}>
+              <button className="board-link" onClick={() => navigate(item.id)} title={item.name} aria-current={active === item.id ? 'page' : undefined}>
+                <span className="board-dot" style={{ background: item.color }} /><span>{item.name}</span>
+              </button>
+              <button className="icon-button board-more" aria-label={`Действия доски «${item.name}»`} title="Действия доски" onClick={() => {
+                if (active !== item.id) setActive(item.id)
+                setBoardMenu(active !== item.id || !boardMenu)
+              }}><Ellipsis size={16} /></button>
+            </div>)}
+          </nav>
+        </div>
+      </div>
+      <footer className="sidebar-footer">
+        <button className="nav-item" onClick={() => setCollapsed(!collapsed)} title={collapsed ? 'Развернуть панель' : 'Свернуть панель'} aria-expanded={!collapsed}>
+          {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}<span>Свернуть панель</span>
+        </button>
+      </footer>
+    </aside>
+    <main>
+      <header className="topbar">
+        <div className="breadcrumbs">
+          {board ? <>
+            <span className="breadcrumb-section"><Boxes size={16} /><span>Песочница</span></span>
+            <ChevronRight size={14} /><span className="breadcrumb-current">{board.name}</span>
+          </> : section && <><section.icon size={16} /><span className="breadcrumb-current">{section.title}</span></>}
+        </div>
+        <div className="topbar-actions">
+          {loaded && <div className={`save-state save-${saveState}`} aria-live="polite">
+            {saveState === 'saved' ? <><CircleCheck size={15} /> Сохранено локально</> : saveState === 'saving' ? <><LoaderCircle size={15} /> Сохраняем…</>
+              : <button onClick={() => setRetry(value => value + 1)}><CircleAlert size={15} /> Повторить сохранение</button>}
+          </div>}
+          {board && <><span className="topbar-divider" /><button className="icon-button board-settings" aria-label="Меню доски" title="Меню доски" aria-expanded={boardMenu} onClick={() => setBoardMenu(!boardMenu)}><Ellipsis size={20} /></button></>}
+          {boardMenu && board && <>
+            <button className="dismiss-menu" aria-label="Закрыть меню доски" onClick={() => setBoardMenu(false)} />
+            <div className="popover board-menu">
+              <button onClick={() => { setDialog({ type: 'rename', board }); setBoardMenu(false) }}><Pencil size={16} /> Переименовать</button>
+              <button className="danger-text" onClick={() => { setDialog({ type: 'delete', board }); setBoardMenu(false) }}><Trash2 size={16} /> Удалить доску</button>
+            </div>
+          </>}
+        </div>
+      </header>
+      {board ? <Canvas key={board.id} board={board} apply={apply} storeCamera={camera => storeCamera(board.id, camera)}
+        undo={() => restore('undo')} redo={() => restore('redo')} canUndo={Boolean(history?.past.length)} canRedo={Boolean(history?.future.length)} />
+        : active === 'home' ? <Home boards={boards} navigate={navigate} create={() => setDialog({ type: 'create' })} />
+          : loaded && <div className="placeholder">
+            <div className="space-icon">{section && <section.icon size={28} />}</div>
+            <h1>{section?.title}</h1><p>{section?.description}</p>
+            {active === 'sandbox' ? <button className="button primary" onClick={() => setDialog({ type: 'create' })}><Plus size={16} /> Новая доска</button> : <span className="placeholder-tag">В разработке</span>}
+          </div>}
+    </main>
+    {dialog && <BoardForm value={dialog} onClose={() => setDialog(undefined)} onSubmit={submitBoard} />}
+  </div>
+}
+
+function Home({ boards, navigate, create }: { boards: Board[]; navigate: (id: string) => void; create: () => void }) {
+  const recent = [...boards].sort((a, b) => b.updated - a.updated)
+  return <div className="home">
+    <header><div className="board-eyebrow"><Layers3 size={15} /> Workspace</div><h1>Главная</h1><p>Личное пространство для учёбы, творчества и идей.</p></header>
+    <section><h2>Пространства</h2><div className="home-grid">
+      {sections.slice(1).map(({ id, title, icon: Icon, description }) => <button key={id} onClick={() => navigate(id)} className="space-tile">
+        <div className="space-icon"><Icon size={20} /></div><strong>{title}</strong><span>{description}</span>
+      </button>)}
+    </div></section>
+    <section><div className="home-section-title"><h2>Недавние доски</h2><button className="button" onClick={create}><Plus size={16} /> Новая доска</button></div>
+      <div className="home-grid">{recent.length ? recent.map(item => <button key={item.id} onClick={() => navigate(item.id)} className="recent-tile">
+        <FolderKanban size={19} style={{ color: item.color }} /><span>{item.name}</span><ChevronRight size={15} />
+      </button>) : <p className="muted">Досок пока нет.</p>}</div>
+    </section>
+  </div>
+}
+
+function BoardForm({ value, onClose, onSubmit }: { value: BoardDialog; onClose: () => void; onSubmit: (name: string) => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [name, setName] = useState(value.type === 'rename' ? value.board.name : '')
+  const title = value.type === 'create' ? 'Новая доска' : value.type === 'rename' ? 'Переименовать доску' : 'Удалить доску'
+  useEffect(() => { dialog.current?.showModal() }, [])
+  return <dialog ref={dialog} className="dialog" onCancel={event => { event.preventDefault(); onClose() }}>
+    <form onSubmit={event => { event.preventDefault(); if (value.type === 'delete' || name.trim()) onSubmit(name.trim()) }}>
+      <div className="dialog-heading"><FolderKanban size={19} /><h2>{title}</h2><button type="button" className="icon-button" onClick={onClose} aria-label="Закрыть"><X size={17} /></button></div>
+      {value.type === 'delete' ? <p className="muted">Доска «{value.board.name}» и её карточки будут удалены.</p>
+        : <label className="field">Название<input autoFocus required maxLength={80} value={name} placeholder="Название доски" onChange={event => setName(event.target.value)} /></label>}
+      <footer className="dialog-footer"><button type="button" className="button" onClick={onClose}>Отмена</button><button type="submit" className={`button ${value.type === 'delete' ? 'danger' : 'primary'}`}>{value.type === 'create' ? 'Создать' : value.type === 'rename' ? 'Сохранить' : 'Удалить'}</button></footer>
+    </form>
+  </dialog>
+}

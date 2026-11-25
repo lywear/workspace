@@ -1,0 +1,13 @@
+node_modules/
+dist/
+*.local
+.env
+.env.*
+.npmrc
+.netrc
+credentials.json
+secrets/
+*.pem
+*.key
+*.p12
+*.pfx
