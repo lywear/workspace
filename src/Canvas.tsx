@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { ChevronDown, Hand, Link2, Maximize, Minus, MousePointer2, Plus, Redo2, ScanLine, Undo2, X } from 'lucide-react'
 import { CanvasCard, CardEditor } from './Cards'
+import { MorphToolbar } from './MorphToolbar'
 import { bounds, edgePath, fit } from './geometry'
 import { kindIcons } from './icons'
 import { kinds, newCard, uid, type Board, type Camera, type Card, type Kind } from './model'
@@ -60,6 +61,7 @@ export default function Canvas({ board, apply, storeCamera, undo, redo, canUndo,
 
   const flushCamera = useCallback(() => {
     window.clearTimeout(cameraTimer.current)
+    surface.current?.classList.remove('camera-busy')
     if (pendingCamera.current) {
       storeRef.current(pendingCamera.current)
       pendingCamera.current = undefined
@@ -113,6 +115,7 @@ export default function Canvas({ board, apply, storeCamera, undo, redo, canUndo,
     const scroll = (event: WheelEvent) => {
       if ((event.target as Element).closest('[data-overlay]')) return
       event.preventDefault()
+      if (!node.classList.contains('camera-busy')) node.classList.add('camera-busy')
       if (event.ctrlKey || event.metaKey) zoom(Math.exp(-event.deltaY * .005), relative(event))
       else {
         const previous = cameraRef.current
@@ -336,11 +339,6 @@ export default function Canvas({ board, apply, storeCamera, undo, redo, canUndo,
     ref={surface} tabIndex={0} aria-label="Полотно доски" onPointerDown={canvasPointer}
     onPointerMove={move} onPointerUp={event => finish(event)} onPointerCancel={event => finish(event, true)}
     style={{ backgroundSize: `${gridSize}px ${gridSize}px`, backgroundPosition: `${camera.x}px ${camera.y}px` }}>
-    <div className="board-heading" data-overlay>
-      <div className="board-eyebrow"><span style={{ background: board.color }} /> Доска</div>
-      <h1>{board.name}</h1>
-      <p>{board.id === 'creative-lab' ? 'Пространство для идей, референсов и экспериментов.' : 'Перетащите карточки, чтобы организовать идеи.'}</p>
-    </div>
     <div className="world" style={{ transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})` }}>
       {worldContent}
     </div>
@@ -364,16 +362,14 @@ export default function Canvas({ board, apply, storeCamera, undo, redo, canUndo,
           return <button key={key} onClick={() => create(key as Kind)}><Icon size={17} />{label}</button>
         })}
       </div></>}
-      <div className="tools" aria-label="Инструменты полотна">
-        <button className="add-tool" onClick={() => setMenu(!menu)} aria-label="Добавить карточку" aria-expanded={menu} title="Добавить карточку"><Plus size={20} /><ChevronDown size={13} /></button>
-        <i />
-        <button className={tool === 'select' ? 'active-tool' : ''} onClick={() => chooseTool('select')} aria-label="Выделение" aria-pressed={tool === 'select'} title="Выделение (V)"><MousePointer2 size={ico} /></button>
-        <button className={tool === 'pan' || space ? 'active-tool' : ''} onClick={() => chooseTool('pan')} aria-label="Перемещение полотна" aria-pressed={tool === 'pan'} title="Перемещение полотна (H или пробел)"><Hand size={ico} /></button>
-        <button className={tool === 'connect' ? 'active-tool' : ''} onClick={() => chooseTool('connect')} aria-label="Связать карточки" aria-pressed={tool === 'connect'} title="Связать карточки (C)"><Link2 size={19} /></button>
-        <i />
-        <button onClick={undo} disabled={!canUndo} aria-label="Отменить" title="Отменить (Ctrl+Z)"><Undo2 size={ico} /></button>
-        <button onClick={redo} disabled={!canRedo} aria-label="Повторить" title="Повторить (Ctrl+Shift+Z)"><Redo2 size={ico} /></button>
-      </div>
+      <MorphToolbar tools={[
+        { label: 'Добавить карточку', primary: true, expanded: menu, icon: <><Plus size={19} /><ChevronDown size={12} /></>, action: () => setMenu(!menu) },
+        { label: 'Выделение', shortcut: 'V', divider: true, pressed: tool === 'select', icon: <MousePointer2 size={ico} />, action: () => chooseTool('select') },
+        { label: 'Перемещение полотна', shortcut: 'H', pressed: tool === 'pan' || space, icon: <Hand size={ico} />, action: () => chooseTool('pan') },
+        { label: 'Связать карточки', shortcut: 'C', pressed: tool === 'connect', icon: <Link2 size={19} />, action: () => chooseTool('connect') },
+        { label: 'Отменить', shortcut: 'Ctrl+Z', divider: true, disabled: !canUndo, icon: <Undo2 size={ico} />, action: undo },
+        { label: 'Повторить', shortcut: 'Ctrl+Shift+Z', disabled: !canRedo, icon: <Redo2 size={ico} />, action: redo },
+      ]} />
     </div>
     <div className="navigation-controls" data-overlay>
       {cards.length > 0 && <MiniMap cards={cards} edges={edges} camera={camera} size={size} onMove={point => updateCamera({ ...camera, x: center.x - point.x * camera.scale, y: center.y - point.y * camera.scale })} />}
@@ -385,7 +381,7 @@ export default function Canvas({ board, apply, storeCamera, undo, redo, canUndo,
         <button onClick={goToFit} aria-label="Показать всю доску" title="Показать всю доску (0)"><Maximize size={15} /></button>
       </div>
     </div>
-    <div className="canvas-hint" data-overlay><kbd>Пробел</kbd><span>Перемещение</span><span className="hint-divider" /><kbd>Ctrl</kbd><span>+ колесо</span><span>Масштаб</span></div>
+    <div className="canvas-hint" data-overlay><kbd>Пробел</kbd><span>Перемещение</span><span className="hint-divider" /><kbd>Ctrl + колесо</kbd><span>Масштаб</span></div>
     {editor && <CardEditor card={editor.card} onClose={() => setEditor(undefined)} onSave={card => {
       apply({ ...board, cards: editor.fresh ? [...board.cards, card] : board.cards.map(item => item.id === card.id ? card : item) })
       setSelection([card.id]); setEditor(undefined)
@@ -403,7 +399,7 @@ function MiniMap({ cards, edges, camera, size, onMove }: {
     return { scale, x: (144 - box.w * scale) / 2 - box.x * scale, y: (84 - box.h * scale) / 2 - box.y * scale }
   }, [cards])
   const mapContent = useMemo(() => <>
-      {edges.map(({ id, path }) => <path key={id} d={path} transform={`translate(${x} ${y}) scale(${scale})`} fill="none" stroke="#625477" strokeWidth={1} vectorEffect="non-scaling-stroke" />)}
+      {edges.map(({ id, path }) => <path key={id} d={path} transform={`translate(${x} ${y}) scale(${scale})`} fill="none" stroke="#676767" strokeWidth={1} vectorEffect="non-scaling-stroke" />)}
       {cards.map(card => <rect key={card.id} x={x + card.x * scale} y={y + card.y * scale} width={card.w * scale} height={card.h * scale} rx={2} className={card.kind === 'sticky' ? 'minimap-sticky' : 'minimap-card'} />)}
   </>, [cards, edges, scale, x, y])
   return <button className="minimap" aria-label="Мини-карта доски" title="Перейти к области на доске" onClick={event => {
