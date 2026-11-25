@@ -37,8 +37,8 @@ export function CanvasCard({ card, selected, connecting, onPointer, onResize, on
         <button title="Удалить карточку" aria-label="Удалить карточку" onClick={onRemove}><Trash2 size={15} /></button>
       </div>}
       {card.kind === 'image' && (source
-        ? <img draggable={false} className="card-image" src={source} alt={card.title || 'Изображение на доске'} />
-        : <div className="card-image image-empty"><ImagePlus size={27} /></div>)}
+        ? <img draggable={false} className="card-media" src={source} alt={card.title || 'Изображение на доске'} />
+        : <div className="card-media image-empty"><ImagePlus size={27} /></div>)}
       <div className="card-content">
         {card.kind === 'link' && <div className="link-symbol"><Icon size={19} /></div>}
         <div className="card-copy">
@@ -73,7 +73,7 @@ export function CardEditor({ card, onSave, onClose }: {
   useEffect(() => { dialog.current?.showModal() }, [])
   const update = (patch: Partial<Card>) => setDraft(current => ({ ...current, ...patch }))
 
-  return <dialog ref={dialog} className="dialog" onCancel={event => { event.preventDefault(); onClose() }}>
+  return <dialog ref={dialog} className="dialog" data-overlay onCancel={event => { event.preventDefault(); onClose() }}>
     <form onSubmit={event => {
       event.preventDefault()
       onSave({ ...draft, title: draft.title.trim(), tasks: draft.tasks?.filter(task => task.text.trim()) })

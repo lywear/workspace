@@ -1,10 +1,25 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { ChevronDown, Hand, Link2, Maximize, Minus, MousePointer2, Plus, Redo2, ScanLine, Undo2, X } from 'lucide-react'
 import { CanvasCard, CardEditor } from './Cards'
 import { bounds, edgePath, fit } from './geometry'
 import { kindIcons } from './icons'
 import { kinds, newCard, uid, type Board, type Camera, type Card, type Kind } from './model'
 
+function mergeCards(cards: Card[], changed: Card[]) {
+  const byId = new Map(changed.map(card => [card.id, card]))
+  return cards.map(card => byId.get(card.id) ?? card)
+}
+
+function getEdges(cards: Card[], connections: Board['connections']) {
+  const byId = new Map(cards.map(card => [card.id, card]))
+  return connections.flatMap(line => {
+    const from = byId.get(line.from)
+    const to = byId.get(line.to)
+    return from && to ? [{ id: line.id, label: `Связь: ${from.title} — ${to.title}`, ...edgePath(from, to) }] : []
+  })
+}
+
+type Edges = ReturnType<typeof getEdges>
 type Point = { x: number; y: number }
 type Gesture =
   | { type: 'pan'; start: Point; camera: Camera }
@@ -36,6 +51,8 @@ export default function Canvas({ board, apply, storeCamera, undo, redo, canUndo,
   const [moving, setMoving] = useState(false)
   const [preview, setPreview] = useState<Card[]>()
   const previewRef = useRef<Card[] | undefined>(undefined)
+  const movementFrame = useRef<number | undefined>(undefined)
+  const pendingPointer = useRef<{ clientX: number; clientY: number } | undefined>(undefined)
   const didMove = useRef(false)
   const gesture = useRef<Gesture | undefined>(undefined)
   const [marquee, setMarquee] = useState<{ start: Point; end: Point }>()
@@ -75,7 +92,7 @@ export default function Canvas({ board, apply, storeCamera, undo, redo, canUndo,
     observer.observe(node)
     const onHide = () => { if (document.visibilityState === 'hidden') flushCamera() }
     document.addEventListener('visibilitychange', onHide)
-    return () => { observer.disconnect(); document.removeEventListener('visibilitychange', onHide); flushCamera() }
+    return () => { observer.disconnect(); window.cancelAnimationFrame(movementFrame.current ?? 0); document.removeEventListener('visibilitychange', onHide); flushCamera() }
     // Canvas mounts for each board.
   }, [])
 
@@ -210,6 +227,17 @@ export default function Canvas({ board, apply, storeCamera, undo, redo, canUndo,
   }
 
   function move(event: PointerEvent) {
+    if (!gesture.current || !event.isPrimary) return
+    pendingPointer.current = { clientX: event.clientX, clientY: event.clientY }
+    if (movementFrame.current !== undefined) return
+    movementFrame.current = window.requestAnimationFrame(() => {
+      movementFrame.current = undefined
+      if (pendingPointer.current) updateGesture(pendingPointer.current)
+      pendingPointer.current = undefined
+    })
+  }
+
+  function updateGesture(event: { clientX: number; clientY: number }) {
     const active = gesture.current
     if (!active) return
     const current = relative(event)
@@ -231,7 +259,11 @@ export default function Canvas({ board, apply, storeCamera, undo, redo, canUndo,
 
   function finish(event: PointerEvent, cancelled = false) {
     const active = gesture.current
-    if (!active) return
+    if (!active || !event.isPrimary) return
+    window.cancelAnimationFrame(movementFrame.current ?? 0)
+    movementFrame.current = undefined
+    pendingPointer.current = undefined
+    if (!cancelled) updateGesture(event)
     gesture.current = undefined
     if (!cancelled && didMove.current && active.type === 'select') {
       const current = relative(event)
@@ -243,7 +275,7 @@ export default function Canvas({ board, apply, storeCamera, undo, redo, canUndo,
       setSelection(board.cards.filter(card => card.x < right && card.x + card.w > left && card.y < bottom && card.y + card.h > top).map(card => card.id))
     }
     const changed = previewRef.current
-    if (!cancelled && changed) apply({ ...board, cards: board.cards.map(card => changed.find(item => item.id === card.id) ?? card) })
+    if (!cancelled && changed) apply({ ...board, cards: mergeCards(board.cards, changed) })
     previewRef.current = undefined
     setPreview(undefined)
     setMarquee(undefined)
@@ -261,41 +293,30 @@ export default function Canvas({ board, apply, storeCamera, undo, redo, canUndo,
     if (tool === 'select' && !space) setEditor({ card, fresh: false })
   }
 
-  const cards = preview ? board.cards.map(card => preview.find(item => item.id === card.id) ?? card) : board.cards
+  const cards = useMemo(() => preview ? mergeCards(board.cards, preview) : board.cards, [board.cards, preview])
+  const edges = useMemo(() => getEdges(cards, board.connections), [cards, board.connections])
   const gridSize = 22 * camera.scale * (camera.scale < .45 ? 3 : 1)
   const center = { x: size.w / 2, y: size.h / 2 }
 
-  return <div className={`canvas${tool === 'pan' || space ? ' pan' : ''}${moving ? ' panning' : ''}${tool === 'connect' ? ' linking' : ''}`}
-    ref={surface} tabIndex={0} aria-label="Полотно доски" onPointerDown={canvasPointer}
-    onPointerMove={move} onPointerUp={event => finish(event)} onPointerCancel={event => finish(event, true)}
-    style={{ backgroundSize: `${gridSize}px ${gridSize}px`, backgroundPosition: `${camera.x}px ${camera.y}px` }}>
-    <div className="board-heading" data-overlay>
-      <div className="board-eyebrow"><span style={{ background: board.color }} /> Доска</div>
-      <h1>{board.name}</h1>
-      <p>{board.id === 'creative-lab' ? 'Пространство для идей, референсов и экспериментов.' : 'Перетащите карточки, чтобы организовать идеи.'}</p>
-    </div>
-    <div className="world" style={{ transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})` }}>
+  // Camera changes move the world as a whole. Its contents only change with board or tool state.
+  const worldContent = useMemo(() => <>
       <svg className="connections" aria-label="Связи между карточками">
-        {board.connections.map(line => {
-          const from = cards.find(card => card.id === line.from)
-          const to = cards.find(card => card.id === line.to)
-          if (!from || !to) return null
-          const { path, start, end } = edgePath(from, to)
-          return <g key={line.id} className={edge === line.id ? 'active-edge' : ''}>
+        {edges.map(({ id, label, path, start, end }) => (
+          <g key={id} className={edge === id ? 'active-edge' : ''}>
             <path className="edge-path" d={path} />
             <circle cx={start.x} cy={start.y} r={3.2} /><circle cx={end.x} cy={end.y} r={3.2} />
-            <path className="edge-hit" d={path} aria-label={`Связь: ${from.title} — ${to.title}`} role="button" tabIndex={0}
+            <path className="edge-hit" d={path} aria-label={label} role="button" tabIndex={0}
               onKeyDown={event => {
-                if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setEdge(line.id); setSelection([]) }
+                if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setEdge(id); setSelection([]) }
               }}
               onPointerDown={event => {
                 if (tool !== 'select' || space || event.button !== 0) return
                 event.stopPropagation()
                 surface.current?.focus({ preventScroll: true })
-                setEdge(line.id); setSelection([])
+                setEdge(id); setSelection([])
               }} />
           </g>
-        })}
+        ))}
       </svg>
       {cards.map(card => <CanvasCard key={card.id} card={card} selected={selection.includes(card.id) || connectFrom === card.id} connecting={tool === 'connect'}
         onPointer={event => cardPointer(event, card)}
@@ -309,6 +330,19 @@ export default function Canvas({ board, apply, storeCamera, undo, redo, canUndo,
           if (tool === 'connect') return
           apply({ ...board, cards: board.cards.map(item => item.id === card.id ? { ...item, tasks: item.tasks?.map(task => task.id === id ? { ...task, done: !task.done } : task) } : item) })
         }} />)}
+  </>, [edges, edge, tool, space, cards, selection, connectFrom, board, apply])
+
+  return <div className={`canvas${tool === 'pan' || space ? ' pan' : ''}${moving ? ' panning' : ''}${tool === 'connect' ? ' linking' : ''}`}
+    ref={surface} tabIndex={0} aria-label="Полотно доски" onPointerDown={canvasPointer}
+    onPointerMove={move} onPointerUp={event => finish(event)} onPointerCancel={event => finish(event, true)}
+    style={{ backgroundSize: `${gridSize}px ${gridSize}px`, backgroundPosition: `${camera.x}px ${camera.y}px` }}>
+    <div className="board-heading" data-overlay>
+      <div className="board-eyebrow"><span style={{ background: board.color }} /> Доска</div>
+      <h1>{board.name}</h1>
+      <p>{board.id === 'creative-lab' ? 'Пространство для идей, референсов и экспериментов.' : 'Перетащите карточки, чтобы организовать идеи.'}</p>
+    </div>
+    <div className="world" style={{ transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})` }}>
+      {worldContent}
     </div>
     {marquee && <div className="marquee" style={{
       left: Math.min(marquee.start.x, marquee.end.x), top: Math.min(marquee.start.y, marquee.end.y),
@@ -342,7 +376,7 @@ export default function Canvas({ board, apply, storeCamera, undo, redo, canUndo,
       </div>
     </div>
     <div className="navigation-controls" data-overlay>
-      {cards.length > 0 && <MiniMap cards={cards} board={board} camera={camera} size={size} onMove={point => updateCamera({ ...camera, x: center.x - point.x * camera.scale, y: center.y - point.y * camera.scale })} />}
+      {cards.length > 0 && <MiniMap cards={cards} edges={edges} camera={camera} size={size} onMove={point => updateCamera({ ...camera, x: center.x - point.x * camera.scale, y: center.y - point.y * camera.scale })} />}
       <div className="zoom">
         <button onClick={() => zoom(1 / 1.2, center)} aria-label="Уменьшить масштаб" title="Уменьшить"><Minus size={15} /></button>
         <button className="zoom-number" onClick={() => zoom(1 / camera.scale, center)} aria-label="Масштаб 100%" title="Масштаб 100%">{Math.round(camera.scale * 100)}%</button>
@@ -359,14 +393,19 @@ export default function Canvas({ board, apply, storeCamera, undo, redo, canUndo,
   </div>
 }
 
-function MiniMap({ cards, board, camera, size, onMove }: {
-  cards: Card[]; board: Board; camera: Camera; size: { w: number; h: number }; onMove: (point: Point) => void
+function MiniMap({ cards, edges, camera, size, onMove }: {
+  cards: Card[]; edges: Edges; camera: Camera; size: { w: number; h: number }; onMove: (point: Point) => void
 }) {
-  const box = bounds(cards)
-  const margin = Math.max(box.w, box.h) * .08
-  const scale = Math.min(144 / (box.w + margin * 2), 84 / (box.h + margin * 2))
-  const x = (144 - box.w * scale) / 2 - box.x * scale
-  const y = (84 - box.h * scale) / 2 - box.y * scale
+  const { scale, x, y } = useMemo(() => {
+    const box = bounds(cards)
+    const margin = Math.max(box.w, box.h) * .08
+    const scale = Math.min(144 / (box.w + margin * 2), 84 / (box.h + margin * 2))
+    return { scale, x: (144 - box.w * scale) / 2 - box.x * scale, y: (84 - box.h * scale) / 2 - box.y * scale }
+  }, [cards])
+  const mapContent = useMemo(() => <>
+      {edges.map(({ id, path }) => <path key={id} d={path} transform={`translate(${x} ${y}) scale(${scale})`} fill="none" stroke="#625477" strokeWidth={1} vectorEffect="non-scaling-stroke" />)}
+      {cards.map(card => <rect key={card.id} x={x + card.x * scale} y={y + card.y * scale} width={card.w * scale} height={card.h * scale} rx={2} className={card.kind === 'sticky' ? 'minimap-sticky' : 'minimap-card'} />)}
+  </>, [cards, edges, scale, x, y])
   return <button className="minimap" aria-label="Мини-карта доски" title="Перейти к области на доске" onClick={event => {
     const rect = event.currentTarget.getBoundingClientRect()
     const px = event.detail ? (event.clientX - rect.left) * 144 / rect.width : 72
@@ -374,12 +413,7 @@ function MiniMap({ cards, board, camera, size, onMove }: {
     onMove({ x: (px - x) / scale, y: (py - y) / scale })
   }}>
     <svg viewBox="0 0 144 84" aria-hidden="true">
-      {board.connections.map(line => {
-        const from = cards.find(card => card.id === line.from)
-        const to = cards.find(card => card.id === line.to)
-        return from && to ? <path key={line.id} d={edgePath(from, to).path} transform={`translate(${x} ${y}) scale(${scale})`} fill="none" stroke="#625477" strokeWidth={1} vectorEffect="non-scaling-stroke" /> : null
-      })}
-      {cards.map(card => <rect key={card.id} x={x + card.x * scale} y={y + card.y * scale} width={card.w * scale} height={card.h * scale} rx={2} className={card.kind === 'sticky' ? 'minimap-sticky' : 'minimap-card'} />)}
+      {mapContent}
       <rect x={x - camera.x / camera.scale * scale} y={y - camera.y / camera.scale * scale}
         width={size.w / camera.scale * scale} height={size.h / camera.scale * scale} rx={2} className="minimap-view" />
     </svg>

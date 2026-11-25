@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Archive, Boxes, ChevronRight, CircleCheck, CircleAlert, Clapperboard, Ellipsis, FolderKanban, GraduationCap, House, Inbox, Layers3, LoaderCircle, PanelLeftClose, PanelLeftOpen, Pencil, Plus, Trash2, X } from 'lucide-react'
 import Canvas from './Canvas'
-import { colors, demo, uid, type Board, type Camera } from './model'
+import { colors, uid, type Board, type Camera } from './model'
 import { loadWorkspace, saveWorkspace } from './storage'
 
 const sections = [
@@ -31,16 +31,16 @@ export default function App() {
   const section = sections.find(item => item.id === active)
 
   useEffect(() => {
+    if (loaded) return
+    setSaveState('saving')
     loadWorkspace().then(workspace => {
       setBoards(workspace.boards)
       setActive(workspace.active)
       setLoaded(true)
     }).catch(() => {
-      setBoards([demo])
-      setActive(demo.id)
-      setLoaded(true)
+      setSaveState('error')
     })
-  }, [])
+  }, [loaded, retry])
 
   useEffect(() => {
     if (!loaded) return
@@ -61,6 +61,7 @@ export default function App() {
   }, [boardMenu])
 
   function navigate(destination: string) {
+    if (!loaded) return
     setBoardMenu(false)
     if (destination === 'sandbox') {
       if (board) return
@@ -128,7 +129,7 @@ export default function App() {
         </div>
         <div className="sidebar-divider" />
         <div className="board-list">
-          <div className="board-list-title"><h2>Мои доски</h2><button className="icon-button" title="Новая доска" aria-label="Новая доска" onClick={() => setDialog({ type: 'create' })}><Plus size={17} /></button></div>
+          <div className="board-list-title"><h2>Мои доски</h2><button className="icon-button" title="Новая доска" aria-label="Новая доска" disabled={!loaded} onClick={() => setDialog({ type: 'create' })}><Plus size={17} /></button></div>
           <nav aria-label="Мои доски">
             {boards.map(item => <div key={item.id} className={`board-row${active === item.id ? ' current-board' : ''}`}>
               <button className="board-link" onClick={() => navigate(item.id)} title={item.name} aria-current={active === item.id ? 'page' : undefined}>
@@ -157,9 +158,9 @@ export default function App() {
           </> : section && <><section.icon size={16} /><span className="breadcrumb-current">{section.title}</span></>}
         </div>
         <div className="topbar-actions">
-          {loaded && <div className={`save-state save-${saveState}`} aria-live="polite">
+          {(loaded || saveState === 'error') && <div className={`save-state save-${saveState}`} aria-live="polite">
             {saveState === 'saved' ? <><CircleCheck size={15} /> Сохранено локально</> : saveState === 'saving' ? <><LoaderCircle size={15} /> Сохраняем…</>
-              : <button onClick={() => setRetry(value => value + 1)}><CircleAlert size={15} /> Повторить сохранение</button>}
+              : <button onClick={() => setRetry(value => value + 1)}><CircleAlert size={15} /> {loaded ? 'Повторить сохранение' : 'Повторить загрузку'}</button>}
           </div>}
           {board && <><span className="topbar-divider" /><button className="icon-button board-settings" aria-label="Меню доски" title="Меню доски" aria-expanded={boardMenu} onClick={() => setBoardMenu(!boardMenu)}><Ellipsis size={20} /></button></>}
           {boardMenu && board && <>
