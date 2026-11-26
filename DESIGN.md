@@ -39,7 +39,9 @@ Keep brush, marker, eraser, vector shapes and free lines in the dock. Show relev
 
 Notes start with a plain text field. The formatting action reveals block styles, inline marks and link and color controls within the card. Documents share the same editing controls in a full-size dialog and show a text preview on the board. Save or cancel a document as one drafting session.
 
-Tables use compact cells with inline controls for rows, columns and column widths. Attachments show their original filename, type and size. Images offer a live preview of their crop, rotation and aspect ratio within their card. The source stays available for download on both attachment and image cards.
+Tables use compact cells with inline controls for rows, columns and column widths. Attachments show their original filename, type and size. Audio and video cards have inline playback and seek controls. PDF cards open a dedicated reader with a page field, zoom and an expanded view. The PDF engine and its rendering assets load when the reader opens.
+
+Image editing shows the source underneath a movable crop frame and eight resize handles. Annotation strokes are stored in source coordinates and remain individually editable after a crop or rotation. Original files stay available for download. Link previews use metadata supplied by sites that allow browser requests. The hostname and working link are visible when the metadata is unavailable.
 
 ## Direct interaction
 

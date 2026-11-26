@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type RefObject } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type RefObject } from 'react'
 import { ArrowDownToLine, ArrowUpToLine, Copy, CopyPlus, Group, Lock, Maximize, Minus, Plus, ScanLine, Trash2, X } from 'lucide-react'
 import { CanvasCard } from './Cards'
 import { canGroupSelection, cloneObjects, destination, groupCards, indexCards, isContainer, placeCards, removeCards, rootsOf, visibleCards, withDescendants, type Placement } from './organization'
@@ -11,6 +11,10 @@ import { bounds, closestPort, edgePath, fit, portPath, portPoint } from './geome
 import { newCard, safeUrl, uid, type Board, type Camera, type Card, type Kind, type PortSide } from './model'
 import type { InlineEdit } from './InlineCardEditor'
 import { DocumentEditor } from './DocumentEditor'
+import { fileKind, mediaAccept, type ImportKind, type LocalMedia } from './mediaTypes'
+import { MediaDialog } from './MediaDialog'
+
+const PdfViewer = lazy(() => import('./PdfViewer'))
 
 function mergeCards(cards: Card[], changed: Card[]) {
   const byId = new Map(changed.map(card => [card.id, card]))
@@ -88,6 +92,10 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
   const saveEditor = useRef<(() => void) | null>(null)
   const imageInput = useRef<HTMLInputElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
+  const mediaInput = useRef<HTMLInputElement>(null)
+  const mediaMode = useRef<LocalMedia>('video')
+  const [pdf, setPdf] = useState<File>()
+  const [importError, setImportError] = useState('')
   const cursor = useRef<Point | undefined>(undefined)
   const copyRef = useRef<(event: ClipboardEvent) => void>(null)
   const pasteRef = useRef<(event: ClipboardEvent) => void>(null)
@@ -561,15 +569,18 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
     surface.current?.focus({ preventScroll: true })
   }
 
-  function insertFiles(files: File[], client?: Point, mode: 'auto' | 'image' | 'file' = 'auto') {
+  function insertFiles(files: File[], client?: Point, mode: ImportKind | 'auto' = 'auto') {
+    if (!files.length) return
     const point = worldPoint(client)
-    const accepted = mode === 'image' ? files.filter(file => file.type.startsWith('image/')) : files
-    insertCards(accepted.map((file, index) => {
+    const items = files.flatMap((file, index) => {
+      const kind = mode === 'file' ? 'file' : fileKind(file)
+      if (mode !== 'auto' && mode !== kind) return []
       const offset = index * 24 / cameraRef.current.scale
-      const image = mode !== 'file' && file.type.startsWith('image/')
-      return { ...newCard(image ? 'image' : 'file', point.x + offset, point.y + offset), title: file.name,
-        ...(image ? { image: file } : { attachment: file }) }
-    }))
+      return [{ ...newCard(kind, point.x + offset, point.y + offset), title: file.name,
+        ...(kind === 'image' ? { image: file } : { attachment: file }) }]
+    })
+    setImportError(files.length === items.length ? '' : 'Некоторые файлы не подходят для этого типа карточки')
+    insertCards(items)
   }
 
   function dropFiles(event: DragEvent) {
@@ -644,6 +655,12 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
     chooseTool('select')
     if (kind === 'image') { imageInput.current?.click(); return }
     if (kind === 'file') { fileInput.current?.click(); return }
+    if (kind === 'video' || kind === 'audio' || kind === 'pdf') {
+      mediaMode.current = kind
+      mediaInput.current!.accept = mediaAccept[kind]
+      mediaInput.current!.click()
+      return
+    }
     const point = worldPoint()
     const offset = (board.cards.length % 5) * 16 / cameraRef.current.scale
     const card = newCard(kind, point.x + offset, point.y + offset)
@@ -671,7 +688,7 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
       (previous.url ?? '') !== (card.url ?? '') || previous.image !== card.image ||
       JSON.stringify(previous.tasks ?? []) !== JSON.stringify(card.tasks ?? []) ||
       JSON.stringify(previous.swatches ?? []) !== JSON.stringify(card.swatches ?? []) ||
-      previous.imageView !== card.imageView || previous.richText !== card.richText || previous.table !== card.table
+      previous.imageView !== card.imageView || previous.imageAnnotations !== card.imageAnnotations || previous.linkPreview !== card.linkPreview || previous.richText !== card.richText || previous.table !== card.table
     if (session.fresh && card.kind === 'board' && !card.title) card.title = 'Новая доска'
     if (session.fresh || changed) {
       apply(current => ({ ...current, cards: session.fresh
@@ -760,6 +777,7 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
         erasing={erasing?.has(card.id)}
         nested={card.boardId ? boards.get(card.boardId) : undefined}
         childCount={isContainer(card) ? contents.children.get(card.id)?.length ?? 0 : undefined}
+        onPdf={card.attachment && fileKind(card.attachment) === 'pdf' ? () => setPdf(card.attachment) : undefined}
         onToggle={card.kind === 'column' ? () => toggleColumn(card.id) : undefined}
         onOpen={card.boardId && boards.has(card.boardId) && tool === 'select' && !space ? () => openBoard(card.boardId!) : undefined}
         edit={inline?.card.id === card.id ? {
@@ -803,6 +821,13 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
       insertFiles([...event.currentTarget.files ?? []], undefined, 'file')
       event.currentTarget.value = ''
     }} />
+    <input ref={mediaInput} hidden type="file" aria-label="Локальный медиафайл" multiple onChange={event => {
+      insertFiles([...event.currentTarget.files ?? []], undefined, mediaMode.current)
+      event.currentTarget.value = ''
+    }} />
+    {importError && <div className="media-error-toast" data-overlay role="status">{importError}
+      <button type="button" className="icon-button" aria-label="Скрыть сообщение" onClick={() => setImportError('')}><X size={15} /></button>
+    </div>}
     <div ref={grid} className="canvas-grid" aria-hidden="true" />
     <div ref={world} className="world">
       {worldContent}
@@ -888,6 +913,9 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
       </div>
     </div>
     <div className="canvas-hint" data-overlay><kbd>Пробел</kbd><span>Перемещение</span><span className="hint-divider" /><kbd>Ctrl + колесо</kbd><span>Масштаб</span></div>
+    {pdf && <Suspense fallback={<MediaDialog title={pdf.name} close={() => setPdf(undefined)}><p className="media-status" role="status">Загружаем просмотр PDF…</p></MediaDialog>}>
+      <PdfViewer file={pdf} close={() => setPdf(undefined)} />
+    </Suspense>}
     {editor?.card.kind === 'document' && <DocumentEditor card={editor.card} save={draft => {
       finishEdit(editor, draft)
     }} cancel={() => {

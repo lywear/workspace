@@ -1,14 +1,16 @@
 import type { Artwork } from './artwork'
 import type { JSONContent } from '@tiptap/react'
 
-export type Kind = 'note' | 'sticky' | 'checklist' | 'image' | 'link' | 'column' | 'section' | 'group' | 'board' | 'drawing' | 'shape' | 'line' | 'palette' | 'file' | 'document' | 'table'
+export type Kind = 'note' | 'sticky' | 'checklist' | 'image' | 'link' | 'column' | 'section' | 'group' | 'board' | 'drawing' | 'shape' | 'line' | 'palette' | 'file' | 'document' | 'table' | 'video' | 'audio' | 'pdf'
 export type CardTone = 'sand' | 'sage' | 'slate' | 'rose'
 export type Task = { id: string; text: string; done: boolean }
 export type ImageView = { turn: number; ratio: 'original' | '1:1' | '4:3' | '16:9' | '3:4'; left: number; right: number; top: number; bottom: number }
+export type ImageAnnotation = { id: string; color: string; width: number; points: { x: number; y: number }[] }
+export type LinkPreview = { title?: string; description?: string; image?: string; site?: string }
 export type TableData = { columns: { id: string; width: number }[]; rows: { id: string; cells: Record<string, string> }[] }
 export type Card = {
   id: string; kind: Kind; x: number; y: number; w: number; h: number
-  art?: Artwork; swatches?: string[]; attachment?: File; imageView?: ImageView; richText?: JSONContent; table?: TableData
+  art?: Artwork; swatches?: string[]; attachment?: File; imageView?: ImageView; imageAnnotations?: ImageAnnotation[]; linkPreview?: LinkPreview; richText?: JSONContent; table?: TableData
   parentId?: string; order?: number; collapsed?: boolean; locked?: boolean; boardId?: string
   title: string; body: string; tone?: CardTone; tasks?: Task[]; image?: Blob | string; url?: string
 }
@@ -23,7 +25,7 @@ export type Board = {
 export const kinds: Record<Kind, string> = {
   note: 'Текстовая заметка', sticky: 'Стикер', checklist: 'Чек-лист', image: 'Изображение', link: 'Ссылка',
   column: 'Колонка', section: 'Секция', group: 'Группа', board: 'Вложенная доска',
-  drawing: 'Рисунок', shape: 'Фигура', line: 'Линия', palette: 'Палитра', file: 'Файл', document: 'Документ', table: 'Таблица'
+  drawing: 'Рисунок', shape: 'Фигура', line: 'Линия', palette: 'Палитра', file: 'Файл', document: 'Документ', table: 'Таблица', video: 'Видео', audio: 'Аудио', pdf: 'PDF'
 }
 
 export const colors = ['#aa91f0', '#79b2a0', '#d5a485', '#8ca4dd', '#c592ba']
@@ -56,7 +58,7 @@ export function newCard(kind: Kind, x: number, y: number): Card {
   const sizes: Record<Kind, [number, number]> = {
     note: [292, 208], sticky: [234, 192], checklist: [288, 196], image: [290, 268], link: [282, 135],
     column: [320, 82], section: [480, 300], group: [240, 170], board: [272, 215],
-    drawing: [150, 100], shape: [160, 128], line: [220, 28], palette: [260, 180], file: [292, 133], document: [312, 196], table: [358, 220],
+    drawing: [150, 100], shape: [160, 128], line: [220, 28], palette: [260, 180], file: [292, 133], document: [312, 196], table: [358, 220], video: [336, 306], audio: [316, 160], pdf: [292, 153],
   }
   const [w, h] = sizes[kind]
   return {

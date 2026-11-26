@@ -15,9 +15,17 @@
 
 TypeScript/Vite build, path check and Chromium scenarios passed. Scenarios covered three placements, persistence through reload and resize, menus facing toward open space, keyboard navigation, sidebar expansion and reduced motion. Windows CI runs on the GitHub workflow.
 
+## Stage 2
+
+- Added local audio and video cards with playback, seek and mute controls and local PDFs with page navigation, zoom and a full-size reader.
+- Added draggable image crop handles, keyboard adjustment and an annotation layer that can be edited or removed by stroke. Crop and rotation preserve the original media and its download link.
+- Link cards use available metadata and an optional preview image. When a site blocks cross-origin access, the card retains its hostname and original URL.
+
+The build and Chromium scenarios passed. Covered native picking, drops, playback and seeking, lazy PDF loading, page navigation and zoom, exact source bytes, crop and rotation, annotation editing, undo/redo, reload, and both outcomes of the metadata request using controlled browser fixtures.
+
 ## Next
 
-Stage 2 starts with local video, audio and PDF cards, then visual image editing and link previews.
+Stage 3 starts with global search, shortcuts, selection layout and snapping, followed by linked notes and templates.
 
 # Workspace 0.4
 
