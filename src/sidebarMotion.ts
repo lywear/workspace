@@ -10,17 +10,19 @@ export function useSidebarMotion(collapsed: boolean, active: string) {
     const side = sidebar.current!
     const shell = side.parentElement!
     const highlight = side.querySelector<HTMLElement>('.nav-highlight')!
-    const chevron = side.querySelector<SVGElement>('.collapse-chevron')!
     const width = spring(side.offsetWidth, 260, 24)
-    const rotation = spring(initial.current ? 1 : 0, 300, 22)
     const y = spring(0, 380, 28)
     let closed = initial.current
     let hasSelection = false
     const labels = new Map<HTMLElement, Spring>()
     let timers: number[] = []
-    const loop = springLoop(() => [width, rotation, y, ...labels.values()], () => {
-      side.style.width = `${width.x.toFixed(2)}px`
-      chevron.style.transform = `rotate(${(180 * rotation.x).toFixed(2)}deg)`
+    let lastWidth = ''
+    const loop = springLoop(() => [width, y, ...labels.values()], () => {
+      const nextWidth = `${width.x.toFixed(2)}px`
+      if (lastWidth !== nextWidth) {
+        side.style.width = nextWidth
+        lastWidth = nextWidth
+      }
       highlight.style.transform = `translateY(${y.x.toFixed(2)}px)`
       labels.forEach((value, label) => {
         const opacity = clamp(value.x, 0, 1)
@@ -52,14 +54,15 @@ export function useSidebarMotion(collapsed: boolean, active: string) {
         clearTimers()
         closed = next
         measure()
-        rotation.t = closed ? 1 : 0
-        const elements = [...side.querySelectorAll<HTMLElement>('[data-sidebar-label]')]
-        for (const label of labels.keys()) if (!elements.includes(label)) labels.delete(label)
-        elements.forEach((label, index) => {
+        const elements = new Set(side.querySelectorAll<HTMLElement>('[data-sidebar-label]'))
+        for (const label of labels.keys()) if (!elements.has(label)) labels.delete(label)
+        let index = 0
+        elements.forEach(label => {
           const value = labels.get(label) ?? spring(closed ? 1 : 0, 300, 26)
           labels.set(label, value)
           if (closed || loop.reduced()) value.t = closed ? 0 : 1
-          else timers.push(window.setTimeout(() => { value.t = 1; loop.wake() }, 60 + index * 40))
+          else timers.push(window.setTimeout(() => { value.t = 1; loop.wake() }, 60 + Math.min(index, 10) * 40))
+          index++
         })
         loop.wake()
       },

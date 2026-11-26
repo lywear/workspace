@@ -1,0 +1,80 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Layers3, Pin, PinOff } from 'lucide-react'
+import { useSidebarMotion } from './sidebarMotion'
+
+export function FloatingSidebar({ active, menuOpen, children }: {
+  active: string
+  menuOpen: boolean
+  children: ReactNode
+}) {
+  const [hovered, setHovered] = useState(false)
+  const [keyboardFocus, setKeyboardFocus] = useState(false)
+  const [tapped, setTapped] = useState(false)
+  const [pinned, setPinned] = useState(false)
+  const closeTimer = useRef<number | undefined>(undefined)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const expanded = hovered || keyboardFocus || tapped || pinned || menuOpen
+  const sidebar = useSidebarMotion(!expanded, active)
+
+  useEffect(() => () => window.clearTimeout(closeTimer.current), [])
+  useEffect(() => {
+    if (!tapped) return
+    const dismiss = (event: PointerEvent) => {
+      if (!menuOpen && event.target instanceof Node && !sidebar.current?.contains(event.target)) setTapped(false)
+    }
+    document.addEventListener('pointerdown', dismiss)
+    return () => document.removeEventListener('pointerdown', dismiss)
+  }, [menuOpen, sidebar, tapped])
+
+  function close() {
+    window.clearTimeout(closeTimer.current)
+    setHovered(false)
+    setKeyboardFocus(false)
+    setTapped(false)
+  }
+
+  return <aside ref={sidebar} className={`sidebar${expanded ? '' : ' collapsed'}`} aria-label="Навигация Workspace"
+    onPointerEnter={event => {
+      if (event.pointerType !== 'mouse' && !(event.pointerType === 'pen' && !event.buttons && matchMedia('(any-hover: hover)').matches)) return
+      window.clearTimeout(closeTimer.current)
+      setHovered(true)
+    }}
+    onPointerLeave={event => {
+      if (event.pointerType === 'touch') return
+      window.clearTimeout(closeTimer.current)
+      closeTimer.current = window.setTimeout(() => setHovered(false), 200)
+    }}
+    onFocus={event => {
+      if (event.target.matches(':focus-visible')) setKeyboardFocus(true)
+    }}
+    onBlur={event => {
+      if (!event.currentTarget.contains(event.relatedTarget)) setKeyboardFocus(false)
+    }}
+    onKeyDown={event => {
+      if (event.key !== 'Escape' || !expanded || pinned || menuOpen) return
+      event.preventDefault()
+      event.stopPropagation()
+      trigger.current?.focus()
+      close()
+    }}>
+    <header className="sidebar-header">
+      <button ref={trigger} className="brand" aria-label="Навигация" aria-expanded={expanded} aria-controls="workspace-navigation"
+        onClick={() => {
+          if (pinned) return
+          if (expanded) close()
+          else setTapped(true)
+        }}>
+        <span className="brand-icon"><Layers3 size={18} strokeWidth={2} /></span>
+        <span data-sidebar-label>Workspace</span>
+      </button>
+      <button className="icon-button sidebar-pin" type="button" aria-label="Закрепить панель" aria-pressed={pinned}
+        title={pinned ? 'Открепить панель' : 'Закрепить панель'} onClick={() => {
+          setPinned(!pinned)
+          setTapped(false)
+        }}>
+        {pinned ? <PinOff size={15} /> : <Pin size={15} />}
+      </button>
+    </header>
+    <div id="workspace-navigation" className="sidebar-inner">{children}</div>
+  </aside>
+}
