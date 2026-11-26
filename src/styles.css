@@ -369,9 +369,10 @@ main { min-width: 0; display: flex; flex-direction: column; height: 100%; }
 .tools .add-tool { width: 51px; margin-right: 2px; }
 .tools i { height: 20px; margin: 0 3px; }
 .navigation-controls { position: absolute; bottom: 14px; right: 23px; display: grid; justify-items: end; gap: 8px; z-index: 3; }
-.minimap { display: block; overflow: hidden; width: 151px; border: 1px solid #353535; background: #1e1e1e; border-radius: 9px; color: var(--accent); }
+.minimap { position: relative; display: block; overflow: hidden; width: 151px; border: 1px solid #353535; background: #1e1e1e; border-radius: 9px; color: var(--accent); }
 .minimap:hover { border-color: #696969; }
 .minimap svg { width: 100%; display: block; }
+.minimap-viewport { position: absolute; inset: 0; pointer-events: none; will-change: transform; }
 .minimap-card { fill: #464646; stroke: #616161; stroke-width: .6; }
 .minimap-sticky { fill: #5d5d5d; stroke: #929292; stroke-width: .6; }
 .minimap-view { stroke: #9c9c9c; stroke-width: 1; fill: #9696960a; }
@@ -391,7 +392,7 @@ main { min-width: 0; display: flex; flex-direction: column; height: 100%; }
 .popover button:hover { background: #343434; }
 .popover button svg { color: var(--accent); }
 .board-menu { top: calc(100% + 8px); right: 0; }
-.create-menu { max-height: min(390px, calc(100dvh - 115px)); overflow: auto; left: 0; bottom: calc(100% + 8px); width: 198px; }
+.create-menu { max-height: min(495px, calc(100dvh - 115px)); overflow: auto; left: 0; bottom: calc(100% + 8px); width: 198px; }
 
 .button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 8px 12px; border: 1px solid #3c3c3c; background: #272727; color: var(--text); font-size: 13px; font-weight: 550; border-radius: 7px; transition: background .15s; }
 .button:hover { background: #353535; }

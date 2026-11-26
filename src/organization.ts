@@ -76,13 +76,19 @@ export function layoutCards(cards: Card[]) {
     }
     setBox(card, card.x, card.y, card.w, card.collapsed ? 48 : Math.max(82, y - card.y))
   }
-  for (const card of cards) {
-    if (card.kind !== 'group') continue
-    const items = children.get(card.id)?.map(item => byId.get(item.id)!)
-    if (!items?.length) continue
-    const box = bounds(items)
-    setBox(card, box.x - 12, box.y - 32, box.w + 24, box.h + 44)
+  const laidOut = new Set<string>()
+  function layoutGroup(card: Card): Card {
+    if (card.kind === 'group' && !laidOut.has(card.id)) {
+      laidOut.add(card.id)
+      const items = children.get(card.id)?.map(layoutGroup)
+      if (items?.length) {
+        const box = bounds(items)
+        setBox(card, box.x - 12, box.y - 32, box.w + 24, box.h + 44)
+      }
+    }
+    return byId.get(card.id)!
   }
+  for (const card of cards) if (card.kind === 'group') layoutGroup(card)
   return cards.map(card => byId.get(card.id)!)
 }
 
@@ -136,7 +142,7 @@ export function removeCards(board: Board, ids: string[], edgeId: string) {
 function groupableCards(board: Board, ids: string[]) {
   const chosen = new Set(rootsOf(board.cards, ids))
   const items = board.cards.filter(card => chosen.has(card.id))
-  if (items.length < 2 || items.some(card => isContainer(card) || card.locked || card.parentId !== items[0].parentId)) return []
+  if (items.length < 2 || items.some(card => card.locked || card.parentId !== items[0].parentId)) return []
   if (board.cards.some(card => card.id === items[0].parentId && card.kind !== 'section')) return []
   return items
 }

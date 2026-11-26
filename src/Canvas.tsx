@@ -93,7 +93,7 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
   const pasteRef = useRef<(event: ClipboardEvent) => void>(null)
   const wirePath = useRef<SVGPathElement>(null)
   const wireTarget = useRef<HTMLElement | null>(null)
-  const wireHover = useRef<{ id: string; since: number } | null>(null)
+  const wireHover = useRef<{ id: string; snapped: boolean } | null>(null)
   const wireTimer = useRef<number | undefined>(undefined)
   const wirePointer = useRef<{ clientX: number; clientY: number } | null>(null)
   const portLayer = useRef<HTMLDivElement>(null)
@@ -342,8 +342,13 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
       chooseTool('select')
       return
     }
-    const parent = card.parentId && contents.byId.get(card.parentId)
-    if (parent && parent.kind === 'group') card = parent
+    const visited = new Set([card.id])
+    while (card.parentId && !visited.has(card.parentId)) {
+      const parent = contents.byId.get(card.parentId)
+      if (parent?.kind !== 'group') break
+      visited.add(parent.id)
+      card = parent
+    }
     const next = event.shiftKey
       ? selection.includes(card.id) ? selection.filter(id => id !== card.id) : [...selection, card.id]
       : selection.includes(card.id) ? selection : [card.id]
@@ -361,6 +366,7 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
     cursor.current = (event.target as Element).closest('[data-overlay]') ? undefined : { x: event.clientX, y: event.clientY }
     if (!gesture.current) return
     pendingPointer.current = { clientX: event.clientX, clientY: event.clientY }
+    if (gesture.current.type === 'wire') wirePointer.current = pendingPointer.current
     if (movementFrame.current !== undefined) return
     movementFrame.current = window.requestAnimationFrame(() => {
       movementFrame.current = undefined
@@ -519,7 +525,7 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
     return { x: (screen.x - view.x) / view.scale, y: (screen.y - view.y) / view.scale }
   }
 
-  function aimWire(active: Wire, event: { clientX: number; clientY: number }) {
+  function aimWire(active: Wire, event: { clientX: number; clientY: number }, dwell?: NonNullable<typeof wireHover.current>) {
     const point = worldPoint({ x: event.clientX, y: event.clientY })
     const element = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-card-id]')
     const id = element?.dataset.cardId
@@ -530,18 +536,17 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
       wireTarget.current?.setAttribute('data-connection-target', '')
     }
     wirePointer.current = event
-    const now = performance.now()
     if (wireHover.current?.id !== target?.id) {
       window.clearTimeout(wireTimer.current)
-      wireHover.current = target ? { id: target.id, since: now } : null
-      if (target) wireTimer.current = window.setTimeout(() => {
-        if (gesture.current === active && wirePointer.current) aimWire(active, wirePointer.current)
+      const candidate = target ? { id: target.id, snapped: false } : null
+      wireHover.current = candidate
+      if (candidate) wireTimer.current = window.setTimeout(() => {
+        if (gesture.current === active && wirePointer.current) aimWire(active, wirePointer.current, candidate)
       }, 220)
-    }
+    } else if (dwell && dwell === wireHover.current) dwell.snapped = true
     const start = portPoint(active.from, active.side)
     const side = target ? closestPort(target, point, start) : undefined
-    const snapped = target && wireHover.current && now - wireHover.current.since >= 219.5
-    const end = snapped && target && side ? portPoint(target, side) : point
+    const end = wireHover.current?.snapped && target && side ? portPoint(target, side) : point
     wirePath.current?.setAttribute('d', portPath(start, end, active.side, side))
     return target && side ? { id: target.id, side } : undefined
   }
@@ -931,6 +936,8 @@ function MiniMap({ cards, edges, cameraRef, paintRef, size, onMove }: {
   }}>
     <svg viewBox="0 0 144 84" aria-hidden="true">
       {mapContent}
+    </svg>
+    <svg className="minimap-viewport" viewBox="0 0 144 84" aria-hidden="true">
       <rect ref={view} rx={2} className="minimap-view" />
     </svg>
   </button>

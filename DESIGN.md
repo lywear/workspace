@@ -13,7 +13,7 @@ Workspace is a desktop tool for organising personal boards. Graphite surfaces an
 
 The top bar, navigation panel and tool dock share a translucent graphite tint, a fine light rim and a soft shadow. The top bar spans the window with 14 px side insets. The navigation panel sits below it, with a 58 px icon rail that expands to 232 px. A long board list scrolls inside the panel.
 
-The workspace background continues behind the chrome. The canvas uses the whole window. The sidebar, header and dock float above it, so opening or pinning navigation leaves the camera and cards in place. The chrome uses a stable translucent tint during camera movement. Panning translates the grid layer, and zoom updates its dot spacing. The home layout reserves space for the expanded sidebar at all times.
+The workspace background continues behind the chrome. The canvas uses the whole window. The sidebar, header and dock float above it, so opening or pinning navigation leaves the camera and cards in place. The chrome uses a stable translucent tint during camera movement. Panning translates the grid layer, and zoom updates its dot spacing. The minimap updates its viewport outline on a separate layer so camera motion can reuse the drawing of cards and connections. The home layout reserves space for the expanded sidebar at all times.
 
 Hover opens the panel, and pointer exit gives a 200 ms grace period before closing. Keyboard focus and the navigation button provide access by keyboard and touch. The pin and open board menus keep the panel expanded. Pinning lasts until the page is reloaded.
 
@@ -25,7 +25,7 @@ A single selected card has a screen-space action bar. It stays within the visibl
 
 ## Organization
 
-Columns lay out their members vertically and show the insertion position while a card moves. Sections keep a free arrangement. Groups move together. Container membership is explicit, and removing a container releases its members. Nested board tiles show a preview and open on double-click. Breadcrumbs return to the parent camera. Removing a nested tile releases its board into the board list.
+Columns lay out their members vertically and show the insertion position while a card moves. Sections keep a free arrangement. A group can include columns, sections and other groups in the same area. Moving the group translates each member once. Container membership is explicit, and removing a container releases its members. Nested board tiles show a preview and open on double-click. Breadcrumbs return to the parent camera. Removing a nested tile releases its board into the board list.
 
 ## Creative tools
 
