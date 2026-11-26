@@ -299,6 +299,8 @@ export default function Canvas({ board, apply, storeCamera, undo, redo, canUndo,
   const cards = useMemo(() => preview ? mergeCards(board.cards, preview) : board.cards, [board.cards, preview])
   const edges = useMemo(() => getEdges(cards, board.connections), [cards, board.connections])
   const gridSize = 22 * camera.scale * (camera.scale < .45 ? 3 : 1)
+  const gridX = ((camera.x % gridSize) + gridSize) % gridSize - gridSize
+  const gridY = ((camera.y % gridSize) + gridSize) % gridSize - gridSize
   const center = { x: size.w / 2, y: size.h / 2 }
 
   // Camera changes move the world as a whole. Its contents only change with board or tool state.
@@ -337,8 +339,11 @@ export default function Canvas({ board, apply, storeCamera, undo, redo, canUndo,
 
   return <div className={`canvas${tool === 'pan' || space ? ' pan' : ''}${moving ? ' panning' : ''}${tool === 'connect' ? ' linking' : ''}`}
     ref={surface} tabIndex={0} aria-label="Полотно доски" onPointerDown={canvasPointer}
-    onPointerMove={move} onPointerUp={event => finish(event)} onPointerCancel={event => finish(event, true)}
-    style={{ backgroundSize: `${gridSize}px ${gridSize}px`, backgroundPosition: `${camera.x}px ${camera.y}px` }}>
+    onPointerMove={move} onPointerUp={event => finish(event)} onPointerCancel={event => finish(event, true)}>
+    <div className="canvas-grid" aria-hidden="true" style={{
+      right: -gridSize, bottom: -gridSize, backgroundSize: `${gridSize}px ${gridSize}px`,
+      transform: `translate(${gridX}px, ${gridY}px)`,
+    }} />
     <div className="world" style={{ transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})` }}>
       {worldContent}
     </div>

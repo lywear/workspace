@@ -21,7 +21,8 @@
   font-family: -apple-system, BlinkMacSystemFont, Inter, system-ui, sans-serif;
   color-scheme: dark;
   color: #ededed;
-  background: #141414;
+  background: var(--workspace-surface);
+  --workspace-surface: #161616;
   font-synthesis: none;
   --text: #ededed;
   --muted: #9f9f9f;
@@ -38,34 +39,41 @@ button, a { -webkit-tap-highlight-color: transparent; }
 button:disabled { cursor: default; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 ::selection { background: #727272; color: white; }
-/* Reserve the icon rail once. The spring only resizes the fixed overlay. */
+/* Reserve the same interaction rectangle while the chrome floats above it. */
 .shell {
   --sidebar-open: 232px;
   --sidebar-closed: 58px;
-  --sidebar-inset: 14px;
+  --shell-inset: 14px;
+  --shell-headroom: 58px;
+  --sidebar-top: calc(var(--shell-headroom) + 10px);
+  --chrome-glass: #303030ce;
+  --chrome-motion-glass: #292929ed;
+  --chrome-edge: #ffffff2c;
+  --chrome-shadow: inset 0 1px 0 #ffffff1c, 0 6px 22px #0005;
+  position: relative;
   display: grid;
-  grid-template-columns: calc(var(--sidebar-closed) + 2 * var(--sidebar-inset)) minmax(0, 1fr);
+  grid-template-columns: calc(var(--sidebar-closed) + 2 * var(--shell-inset)) minmax(0, 1fr);
   height: 100%;
 }
-.shell > main { grid-column: 2; }
+.shell > main { grid-column: 2; padding-block-start: var(--shell-headroom); }
 .sidebar {
   position: fixed;
-  inset: var(--sidebar-inset) auto auto var(--sidebar-inset);
+  inset: var(--sidebar-top) auto auto var(--shell-inset);
   z-index: 4;
   width: var(--sidebar-open);
-  max-height: calc(100dvh - 2 * var(--sidebar-inset));
+  max-height: calc(100dvh - var(--sidebar-top) - var(--shell-inset));
   min-height: 0;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  overflow: clip;
   contain: layout paint;
-  border: 1px solid #ffffff2d;
-  border-radius: 18px;
-  background: var(--glass);
-  box-shadow: var(--glass-rim), 0 10px 24px #0006;
+  border: 1px solid var(--chrome-edge);
+  border-radius: 22px;
+  background: var(--chrome-glass);
+  box-shadow: var(--chrome-shadow);
 }
-.sidebar:not(.collapsed) { backdrop-filter: blur(12px) saturate(.85); }
-.sidebar:not(.collapsed):has(~ main .canvas:is(.panning, .camera-busy)) { background: #252525f2; backdrop-filter: none; }
+.sidebar[data-resizing] { background: var(--chrome-motion-glass); }
+.sidebar:not(.collapsed, [data-resizing]) { backdrop-filter: blur(12px) saturate(.85); }
 .sidebar.collapsed { width: var(--sidebar-closed); }
 .sidebar.collapsed [data-sidebar-label]:not([style]) { opacity: 0; }
 .sidebar-header { position: relative; flex: none; height: 50px; }
@@ -74,37 +82,36 @@ button:disabled { cursor: default; }
 .brand-icon { display: grid; place-items: center; flex: 0 0 32px; height: 32px; border-radius: 10px; color: #f3f3f3; background: #ffffff12; border: 1px solid #ffffff17; box-shadow: inset 0 1px 0 #ffffff19; }
 .brand:hover .brand-icon { background: #ffffff1f; }
 .brand > span:last-child { font-size: 14px; font-weight: 660; letter-spacing: -.025em; }
-.sidebar-pin { position: absolute; top: 11px; right: 9px; }
+.sidebar-pin { position: absolute; top: 11px; left: calc(var(--sidebar-open) - 39px); }
 .sidebar-pin[aria-pressed="true"] { color: #fff; background: #ffffff1c; }
 .sidebar.collapsed :is(.sidebar-pin, .board-more) { visibility: hidden; }
 .sidebar-inner { display: flex; flex-direction: column; min-height: 0; padding: 5px 7px 8px; }
 .sidebar h2 { font-size: 11px; font-weight: 620; color: #b7b7b7; margin: 0; white-space: nowrap; }
 .navigation { flex: none; }
-.navigation h2 { padding: 0 11px 7px; }
-.sidebar.collapsed .navigation h2 { height: 0; padding-block: 0; overflow: hidden; }
-.navigation nav { display: grid; gap: 2px; position: relative; }
+.navigation h2 { height: 22px; padding-inline: 11px; }
+.navigation nav { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; position: relative; }
 .nav-highlight { position: absolute; inset: 0 0 auto; height: 32px; background: #ffffff10; border: 1px solid #ffffff12; border-radius: 8px; pointer-events: none; }
 .nav-item, .board-link { display: flex; align-items: center; gap: 10px; padding: 0 12px; height: 32px; width: 100%; border-radius: 8px; color: #ccc; font-size: 13px; text-align: left; white-space: nowrap; position: relative; }
+.nav-item, .board-link { overflow: clip; }
 .nav-item svg, .board-link svg, .brand svg { flex-shrink: 0; }
 .nav-item:focus-visible, .board-link:focus-visible { outline-offset: -2px; }
-.nav-item:hover { color: #f2f2f2; background: #ffffff09; }
+.nav-item:not(.nav-active):hover { color: #f2f2f2; background: #ffffff09; }
 .nav-item.nav-active { color: #fafafa; font-weight: 550; }
 .sidebar-divider { flex: none; border-top: 1px solid #ffffff16; margin: 9px 4px 5px; }
 .board-list { display: flex; flex-direction: column; min-height: 0; }
 .board-list > nav { min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #626262 transparent; }
-.board-list-title { position: relative; display: flex; justify-content: space-between; align-items: center; padding: 0 3px 2px 12px; flex: 0 0 31px; }
+.board-list-title { display: flex; align-items: center; gap: 5px; padding: 0 7px 2px; flex: 0 0 31px; }
+.board-list-title .icon-button { order: -1; }
 .icon-button { display: grid; place-items: center; width: 28px; height: 28px; color: var(--muted); border-radius: 8px; flex: 0 0 auto; }
 .icon-button:hover { color: var(--text); background: #ffffff12; }
 .board-row { display: flex; align-items: center; position: relative; border-radius: 8px; min-width: 0; }
 .board-row:hover { background: #ffffff08; }
 .board-row.current-board { background: #ffffff10; }
 .board-link { flex: 1; min-width: 0; padding-right: 9px; }
-.board-row:hover .board-link, .board-row:focus-within .board-link { padding-right: 31px; }
-.board-link > span { overflow: hidden; text-overflow: ellipsis; }
+.board-link > span { flex: 0 0 calc(var(--sidebar-open) - 74px); overflow: hidden; text-overflow: ellipsis; }
 .current-board .board-link { color: #f2f2f2; }
-.board-more { position: absolute; right: 3px; width: 25px; opacity: 0; }
+.board-more { position: absolute; left: calc(var(--sidebar-open) - 49px); width: 25px; opacity: 0; }
 .board-row:hover .board-more, .board-more:focus-visible, .board-more[aria-expanded="true"] { opacity: 1; }
-.sidebar.collapsed .board-list-title .icon-button { position: absolute; left: 7px; top: 0; }
 .sidebar [data-sidebar-label] { pointer-events: none; }
 @media (max-height: 420px) {
   .sidebar-inner { overflow: hidden auto; overscroll-behavior: contain; }
@@ -112,10 +119,22 @@ button:disabled { cursor: default; }
 }
 @media (hover: none) {
   .board-more { opacity: 1; }
-  .board-link { padding-right: 31px; }
 }
 main { min-width: 0; display: flex; flex-direction: column; height: 100%; }
-.topbar { flex: 0 0 58px; display: flex; justify-content: space-between; align-items: center; gap: 16px; background: #1b1b1b; border-bottom: 1px solid var(--border); padding: 0 27px; position: relative; z-index: 3; }
+.topbar {
+  position: absolute;
+  inset: 10px var(--shell-inset) auto;
+  height: 44px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 0 13px 0 15px;
+  z-index: 3;
+  border: 1px solid var(--chrome-edge);
+  border-radius: 20px;
+  box-shadow: var(--chrome-shadow);
+}
 .breadcrumbs, .breadcrumb-section, .topbar-actions { display: flex; align-items: center; gap: 11px; min-width: 0; }
 .breadcrumbs { color: var(--quiet); font-size: 13px; white-space: nowrap; }
 .breadcrumb-section { color: var(--muted); gap: 8px; }
@@ -131,7 +150,17 @@ main { min-width: 0; display: flex; flex-direction: column; height: 100%; }
 .topbar-divider { height: 20px; }
 .board-settings { width: 31px; }
 
-.canvas { position: relative; flex: 1; min-height: 0; overflow: hidden; outline: none; isolation: isolate; touch-action: none; user-select: none; background-color: #161616; background-image: radial-gradient(circle, #343434 .8px, transparent 1px); }
+.canvas { position: relative; flex: 1; min-height: 0; overflow: hidden; outline: none; isolation: isolate; touch-action: none; user-select: none; }
+/* The visual grid covers the shell. Only zoom changes the raster; panning
+   moves a composited tile by at most one grid step. */
+.canvas-grid {
+  position: fixed;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  will-change: transform;
+  background-image: radial-gradient(circle, #343434 .8px, transparent 1px);
+}
 .canvas.pan, .canvas.pan .card { cursor: grab; }
 .canvas.panning, .canvas.panning .card { cursor: grabbing; }
 .canvas.linking, .canvas.linking .card { cursor: crosshair; }
@@ -211,8 +240,8 @@ main { min-width: 0; display: flex; flex-direction: column; height: 100%; }
 .popover button { display: flex; align-items: center; gap: 9px; min-height: 35px; padding: 0 9px; border-radius: 5px; text-align: left; font-size: 13px; width: 100%; white-space: nowrap; }
 .popover button:hover { background: #343434; }
 .popover button svg { color: var(--accent); }
-.board-menu { top: 49px; right: 26px; }
-.create-menu { left: 0; bottom: 57px; min-width: 192px; }
+.board-menu { top: calc(100% + 8px); right: 0; }
+.create-menu { left: 0; bottom: calc(100% + 8px); min-width: 192px; }
 
 .button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 8px 12px; border: 1px solid #3c3c3c; background: #272727; color: var(--text); font-size: 13px; font-weight: 550; border-radius: 7px; transition: background .15s; }
 .button:hover { background: #353535; }
@@ -234,7 +263,7 @@ main { min-width: 0; display: flex; flex-direction: column; height: 100%; }
 .field-error { color: #f2a3ad; font-size: 13px; margin: 0; }
 .dialog-footer { display: flex; justify-content: end; gap: 8px; padding-top: 5px; }
 
-.home { overflow: auto; padding: clamp(30px, 6vw, 86px) clamp(20px, 5vw, 72px); flex: 1; background: #181818; }
+.home { overflow: auto; padding: clamp(30px, 6vw, 86px) clamp(20px, 5vw, 72px); flex: 1; background: var(--workspace-surface); }
 .home-content { max-width: 1140px; margin: auto; }
 .home header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 27px; border-bottom: 1px solid #343434; }
 .home h1 { font-size: clamp(29px, 4vw, 46px); letter-spacing: -.04em; font-weight: 620; line-height: 1.1; margin: 0; }
@@ -300,35 +329,40 @@ main { min-width: 0; display: flex; flex-direction: column; height: 100%; }
   backdrop-filter: blur(12px) saturate(.85);
 }
 .tools {
-  border-radius: 17px;
-  padding: 6px;
+  border-radius: 23px;
+  padding: 7px;
   gap: 4px;
+  border-color: var(--chrome-edge);
+  box-shadow: var(--chrome-shadow);
   backdrop-filter: none;
   background: transparent;
 }
+.topbar::before,
 .tools::before {
   content: '';
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: var(--glass);
+  background: var(--chrome-glass);
   backdrop-filter: blur(12px) saturate(.85);
   z-index: -1;
   pointer-events: none;
 }
 /* Keep the moving canvas out of the blur pass during camera gestures. */
 .canvas:is(.panning, .camera-busy) .tools::before,
-.canvas:is(.panning, .camera-busy) .zoom {
+.canvas:is(.panning, .camera-busy) .zoom,
+main:has(> .canvas:is(.panning, .camera-busy)) .topbar::before,
+.sidebar:not(.collapsed):has(~ main > .canvas:is(.panning, .camera-busy)) {
   backdrop-filter: none;
-  background: #292929f2;
+  background: var(--chrome-motion-glass);
 }
-.tools button { border-radius: 10px; position: relative; color: #ddd; }
+.tools button { border-radius: 12px; position: relative; color: #ddd; }
 .tools button:not(:disabled):hover, .tools button.active-tool:hover { background: transparent; }
 .tools button.active-tool { background: #ffffff1c; color: #fff; }
 .tools .add-tool, .tools .add-tool:not(:disabled):hover { background: #e9e9e9; color: #202020; }
 .tools .add-tool:not(:disabled):active { background: #c9c9c9; }
 .tool-icon { display: flex; align-items: center; gap: 3px; pointer-events: none; }
-.morph-highlight { position: absolute; left: 0; top: 6px; height: 36px; border-radius: 10px; background: #ffffff14; pointer-events: none; opacity: 0; }
+.morph-highlight { position: absolute; left: 0; top: 7px; height: 36px; border-radius: 12px; background: #ffffff14; pointer-events: none; opacity: 0; }
 .morph-tip, .morph-tail { position: absolute; left: 0; pointer-events: none; opacity: 0; background: #e7e7e7; color: #222; }
 .morph-tip { bottom: calc(100% + 12px); height: 33px; border-radius: 10px; overflow: hidden; transform-origin: 50% 140%; box-shadow: 0 5px 16px #0004; contain: layout paint; }
 .morph-tail { bottom: calc(100% + 8px); width: 10px; height: 10px; border-radius: 2px; }

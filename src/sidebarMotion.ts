@@ -1,41 +1,75 @@
 import { useLayoutEffect, useRef } from 'react'
 import { clamp, snap, spring, springLoop, type Spring } from './spring'
 
-// DesignBookmark sidebar-collapse/side.js spring coefficients and label cascade.
+type Label = { node: HTMLElement; value: Spring; start: number; painted: number }
+
+// Keep DesignBookmark's width, label and indicator springs. Derive the
+// cascade from the presented width so a reversal never queues a new delay.
 export function useSidebarMotion(collapsed: boolean, active: string) {
   const sidebar = useRef<HTMLElement>(null)
   const controller = useRef<{ toggle: (closed: boolean) => void; select: () => void }>(null)
   const initial = useRef(collapsed)
+
   useLayoutEffect(() => {
     const side = sidebar.current!
-    const shell = side.parentElement!
     const highlight = side.querySelector<HTMLElement>('.nav-highlight')!
-    const width = spring(side.offsetWidth, 260, 24)
+    const tokens = getComputedStyle(side)
+    const rail = parseFloat(tokens.getPropertyValue('--sidebar-closed'))
+    const open = parseFloat(tokens.getPropertyValue('--sidebar-open'))
+    const width = spring(initial.current ? rail : open, 260, 24)
     const y = spring(0, 380, 28)
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)')
     let closed = initial.current
     let hasSelection = false
-    const labels = new Map<HTMLElement, Spring>()
-    let timers: number[] = []
-    let lastWidth = ''
-    const loop = springLoop(() => [width, y, ...labels.values()], () => {
-      const nextWidth = `${width.x.toFixed(2)}px`
-      if (lastWidth !== nextWidth) {
-        side.style.width = nextWidth
-        lastWidth = nextWidth
-      }
-      highlight.style.transform = `translateY(${y.x.toFixed(2)}px)`
-      labels.forEach((value, label) => {
-        const opacity = clamp(value.x, 0, 1)
-        label.style.opacity = opacity.toFixed(3)
-        label.style.transform = `translateX(${((1 - opacity) * -10).toFixed(2)}px)`
+    let labels: Label[] = []
+    let values = [width, y]
+    let paintedWidth = ''
+    let paintedY = ''
+
+    const progress = () => clamp((width.x - rail) / (open - rail), 0, 1)
+    function syncLabels() {
+      const previous = new Map(labels.map(label => [label.node, label]))
+      labels = [...side.querySelectorAll<HTMLElement>('[data-sidebar-label]')].map((node, index) => {
+        const start = .16 + Math.min(index, 10) * .054
+        const existing = previous.get(node)
+        if (existing) return { ...existing, start }
+        return { node, value: spring(closed ? 0 : clamp((progress() - start) / .24, 0, 1), 300, 26), start, painted: -1 }
       })
-    })
-    const clearTimers = () => { timers.forEach(window.clearTimeout); timers = [] }
-    const measure = () => {
-      const tokens = getComputedStyle(shell)
-      width.t = parseFloat(tokens.getPropertyValue(closed ? '--sidebar-closed' : '--sidebar-open'))
+      values = [width, y, ...labels.map(label => label.value)]
     }
-    const select = () => {
+
+    function render() {
+      const nextWidth = clamp(width.x, rail, open).toFixed(2)
+      if (nextWidth !== paintedWidth) {
+        side.style.width = `${nextWidth}px`
+        paintedWidth = nextWidth
+      }
+      if (width.x === width.t && width.v === 0) side.removeAttribute('data-resizing')
+      const nextY = y.x.toFixed(2)
+      if (nextY !== paintedY) {
+        highlight.style.transform = `translateY(${nextY}px)`
+        paintedY = nextY
+      }
+      for (const label of labels) {
+        const opacity = Math.round(clamp(label.value.x, 0, 1) * 1000) / 1000
+        if (opacity === label.painted) continue
+        label.node.style.opacity = String(opacity)
+        label.node.style.transform = `translateX(${(1 - opacity) * -10}px)`
+        label.painted = opacity
+      }
+    }
+
+    const loop = springLoop(() => {
+      const position = progress()
+      for (const { value, start } of labels) {
+        value.t = closed ? 0 : reduced.matches ? 1 : Math.max(
+          clamp(value.x, 0, 1), clamp((position - start) / .24, 0, 1),
+        )
+      }
+      return values
+    }, render)
+
+    function select() {
       const current = side.querySelector<HTMLElement>('.nav-active')
       highlight.hidden = !current
       if (current) {
@@ -45,36 +79,25 @@ export function useSidebarMotion(collapsed: boolean, active: string) {
       hasSelection = Boolean(current)
       loop.wake()
     }
+
+    syncLabels()
     select()
-    const observer = new ResizeObserver(() => { measure(); loop.wake() })
-    observer.observe(document.documentElement)
+    render()
     controller.current = {
       select,
       toggle(next) {
-        clearTimers()
+        if (closed === next) return
+        syncLabels()
         closed = next
-        measure()
-        const elements = new Set(side.querySelectorAll<HTMLElement>('[data-sidebar-label]'))
-        for (const label of labels.keys()) if (!elements.has(label)) labels.delete(label)
-        let index = 0
-        elements.forEach(label => {
-          const value = labels.get(label) ?? spring(closed ? 1 : 0, 300, 26)
-          labels.set(label, value)
-          if (closed || loop.reduced()) value.t = closed ? 0 : 1
-          else timers.push(window.setTimeout(() => { value.t = 1; loop.wake() }, 60 + Math.min(index, 10) * 40))
-          index++
-        })
+        width.t = closed ? rail : open
+        if (width.x !== width.t || width.v !== 0) side.setAttribute('data-resizing', '')
         loop.wake()
       },
     }
-    return () => { clearTimers(); observer.disconnect(); loop.dispose(); controller.current = null }
+    return () => { loop.dispose(); controller.current = null }
   }, [])
 
-  const previous = useRef(collapsed)
-  useLayoutEffect(() => {
-    if (previous.current !== collapsed) controller.current?.toggle(collapsed)
-    previous.current = collapsed
-  }, [collapsed])
+  useLayoutEffect(() => controller.current?.toggle(collapsed), [collapsed])
   useLayoutEffect(() => controller.current?.select(), [active])
   return sidebar
 }
