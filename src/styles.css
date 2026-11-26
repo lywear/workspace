@@ -62,10 +62,10 @@ button:disabled { cursor: default; }
   border: 1px solid #ffffff2d;
   border-radius: 18px;
   background: var(--glass);
-  backdrop-filter: blur(12px) saturate(.85);
   box-shadow: var(--glass-rim), 0 10px 24px #0006;
 }
-.shell:has(.canvas:is(.panning, .camera-busy)) .sidebar { background: #252525f2; backdrop-filter: none; }
+.sidebar:not(.collapsed) { backdrop-filter: blur(12px) saturate(.85); }
+.sidebar:not(.collapsed):has(~ main .canvas:is(.panning, .camera-busy)) { background: #252525f2; backdrop-filter: none; }
 .sidebar.collapsed { width: var(--sidebar-closed); }
 .sidebar.collapsed [data-sidebar-label]:not([style]) { opacity: 0; }
 .sidebar-header { position: relative; flex: none; height: 50px; }
