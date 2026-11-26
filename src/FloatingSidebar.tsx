@@ -1,6 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { Layers3, Pin, PinOff } from 'lucide-react'
 import { useSidebarMotion } from './sidebarMotion'
+
+function canHover(event: ReactPointerEvent) {
+  return event.pointerType === 'mouse' || (event.pointerType === 'pen' && matchMedia('(any-hover: hover)').matches)
+}
 
 export function FloatingSidebar({ active, menuOpen, children }: {
   active: string
@@ -12,6 +16,7 @@ export function FloatingSidebar({ active, menuOpen, children }: {
   const [tapped, setTapped] = useState(false)
   const [pinned, setPinned] = useState(false)
   const closeTimer = useRef<number | undefined>(undefined)
+  const pointerInside = useRef(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const expanded = hovered || keyboardFocus || tapped || pinned || menuOpen
   const sidebar = useSidebarMotion(!expanded, active)
@@ -28,6 +33,7 @@ export function FloatingSidebar({ active, menuOpen, children }: {
 
   function close() {
     window.clearTimeout(closeTimer.current)
+    pointerInside.current = false
     setHovered(false)
     setKeyboardFocus(false)
     setTapped(false)
@@ -35,14 +41,18 @@ export function FloatingSidebar({ active, menuOpen, children }: {
 
   return <aside ref={sidebar} className={`sidebar${expanded ? '' : ' collapsed'}`} aria-label="Навигация Workspace"
     onPointerEnter={event => {
-      if (event.pointerType !== 'mouse' && !(event.pointerType === 'pen' && !event.buttons && matchMedia('(any-hover: hover)').matches)) return
+      if (!canHover(event)) return
+      pointerInside.current = true
       window.clearTimeout(closeTimer.current)
       setHovered(true)
     }}
     onPointerLeave={event => {
-      if (event.pointerType === 'touch') return
+      if (!canHover(event)) return
+      pointerInside.current = false
       window.clearTimeout(closeTimer.current)
-      closeTimer.current = window.setTimeout(() => setHovered(false), 200)
+      closeTimer.current = window.setTimeout(() => {
+        if (!pointerInside.current) setHovered(false)
+      }, 200)
     }}
     onFocus={event => {
       if (event.target.matches(':focus-visible')) setKeyboardFocus(true)
