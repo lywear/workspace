@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { ImagePlus, Plus, X } from 'lucide-react'
 import { uid, type Card } from './model'
+import { validSwatch } from './PaletteCard'
 import { isContainer } from './organization'
 import { useImage } from './useImage'
 
@@ -38,6 +39,7 @@ export function InlineCardEditor({ card, edit }: {
         h: Math.max(card.h, node.offsetHeight),
         tasks: current.tasks?.filter(task => task.text.trim()),
         url: current.url?.trim() || undefined,
+        swatches: current.swatches?.filter(validSwatch).map(color => color.trim().toLowerCase()),
       })
     }
     const outside = (event: Event) => {
@@ -113,6 +115,16 @@ export function InlineCardEditor({ card, edit }: {
       value={draft.title} onChange={event => setDraft(current => ({ ...current, title: event.target.value }))} />
     {card.kind === 'link' && <input aria-label="Адрес" inputMode="url" data-editor-field="url" placeholder="https://"
       value={draft.url ?? ''} onChange={event => setDraft(current => ({ ...current, url: event.target.value }))} />}
+    {card.kind === 'palette' && <div className="inline-tasks" aria-label="Цвета палитры">
+      {draft.swatches?.map((color, index) => <div className="inline-task palette-editor-row" key={index}>
+        <span className="palette-chip" style={{ background: validSwatch(color) ? color : 'transparent' }} />
+        <input aria-label={`HEX ${index + 1}`} placeholder="#RRGGBB" value={color} maxLength={7}
+          onChange={event => setDraft(current => ({ ...current, swatches: current.swatches?.map((item, i) => i === index ? event.target.value : item) }))} />
+        <button type="button" className="icon-button" aria-label={`Удалить цвет ${index + 1}`}
+          onClick={() => setDraft(current => ({ ...current, swatches: current.swatches?.filter((_, i) => i !== index) }))}><X size={14} /></button>
+      </div>)}
+      <button type="button" className="inline-task-add" onClick={() => setDraft(current => ({ ...current, swatches: [...current.swatches ?? [], '#aaaaaa'] }))}><Plus size={14} /> Добавить цвет</button>
+    </div>}
     {card.kind === 'checklist' ? <div className="inline-tasks">
       {draft.tasks?.map((task, index) => <div className="inline-task" key={task.id}>
         <input type="checkbox" checked={task.done} aria-label={`Отметить пункт ${index + 1}`} onChange={() => {
@@ -132,7 +144,7 @@ export function InlineCardEditor({ card, edit }: {
         }}><X size={14} /></button>
       </div>)}
       <button type="button" className="inline-task-add" onClick={() => addTask((draft.tasks?.length ?? 0) - 1)}><Plus size={14} /> Добавить пункт</button>
-    </div> : !isContainer(card) && card.kind !== 'board' && <textarea data-editor-field="body" aria-label={card.kind === 'note' || card.kind === 'sticky' ? 'Текст' : 'Описание'}
+    </div> : !isContainer(card) && card.kind !== 'board' && card.kind !== 'palette' && <textarea data-editor-field="body" aria-label={card.kind === 'note' || card.kind === 'sticky' ? 'Текст' : 'Описание'}
       rows={1} placeholder={card.kind === 'note' || card.kind === 'sticky' ? 'Напишите что-нибудь…' : 'Описание'}
       value={draft.body} onChange={event => setDraft(current => ({ ...current, body: event.target.value }))} />}
   </div>

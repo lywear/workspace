@@ -483,3 +483,32 @@ main { min-width: 0; display: flex; flex-direction: column; height: 100%; }
 .button.primary:hover { background: #fff; }
 .button.primary:active { background: #ccc; }
 .minimap { border-radius: 12px; background: #212121; }
+
+.card:is(.card-drawing, .card-shape, .card-line) { padding: 0; border: 0; background: transparent; border-radius: 3px; }
+.card:is(.card-drawing, .card-shape, .card-line).selected { outline: 1px dashed #d5d5d5; outline-offset: 3px; }
+.card.erasing { opacity: .22; }
+.art-graphic { width: 100%; height: 100%; overflow: visible; pointer-events: none; display: block; }
+.art-preview { position: absolute; z-index: 5; pointer-events: none; }
+.art-controls {
+  position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 7px;
+  width: max-content; max-width: min(550px, calc(100vw - 24px)); padding: 7px 9px;
+  font-size: 12px; border: 1px solid var(--chrome-edge); border-radius: 12px;
+  background: var(--chrome-motion-glass); box-shadow: var(--chrome-shadow);
+}
+.art-controls label { display: flex; align-items: center; gap: 4px; }
+.art-controls :is(select, input[type="number"]) { border: 1px solid #575757; border-radius: 6px; background: #262626; padding: 3px 4px; }
+.art-controls input[type="number"] { width: 46px; }
+.art-controls input[type="color"] { width: 26px; height: 24px; cursor: pointer; }
+.palette-card { overflow: hidden; }
+.palette-swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+.palette-swatches button { display: flex; align-items: center; gap: 5px; padding: 3px; border-radius: 6px; }
+.palette-swatches button:hover { background: #ffffff0f; }
+.palette-swatches span, .palette-chip { width: 18px; height: 18px; border: 1px solid #ffffff40; border-radius: 4px; flex: none; }
+.palette-swatches code { color: #d3d3d3; font-size: 11px; }
+.palette-status { color: #c4c4c4; font-size: 11px; margin-top: 5px; }
+.palette-editor-row { align-items: center; }
+.palette-editor-row input { flex: 1; }
+@media (max-width: 530px) {
+  .tools { --tool-width: clamp(19px, calc((100vw - 79px) / 10), 30px); }
+}

@@ -2,6 +2,8 @@ import { useRef, type PointerEvent } from 'react'
 import { ArrowUpRight, Check, ChevronDown, ChevronRight, ImagePlus, Lock } from 'lucide-react'
 import { kinds, safeUrl, type Board, type Card } from './model'
 import { kindIcons } from './icons'
+import { Graphic } from './Artwork'
+import { PaletteCard } from './PaletteCard'
 import { BoardPreview } from './BoardPreview'
 import { isContainer } from './organization'
 import { useImage } from './useImage'
@@ -13,12 +15,13 @@ function fieldAt(target: EventTarget) {
     : undefined
 }
 
-export function CanvasCard({ card, selected, connecting, edit, nested, childCount, onToggle, onOpen, onPointer, onResize, onEdit, onCheck }: {
+export function CanvasCard({ card, selected, connecting, edit, nested, erasing, childCount, onToggle, onOpen, onPointer, onResize, onEdit, onCheck }: {
   card: Card
   selected: boolean
   connecting: boolean
   edit?: InlineEdit
   nested?: Board
+  erasing?: boolean
   childCount?: number
   onToggle?: () => void
   onOpen?: () => void
@@ -32,7 +35,7 @@ export function CanvasCard({ card, selected, connecting, edit, nested, childCoun
   const source = useImage(card.image)
   const url = safeUrl(card.url)
   return (
-    <article className={`card card-${card.kind}${selected ? ' selected' : ''}${connecting ? ' connecting' : ''}${edit ? ' editing' : ''}`}
+    <article className={`card card-${card.kind}${selected ? ' selected' : ''}${connecting ? ' connecting' : ''}${edit ? ' editing' : ''}${erasing ? ' erasing' : ''}`}
       data-card-id={card.id} data-tone={card.tone}
       style={{ left: card.x, top: card.y, width: card.w, height: edit ? 'auto' : card.h, minHeight: edit ? card.h : undefined }}
       onPointerDown={event => {
@@ -46,16 +49,16 @@ export function CanvasCard({ card, selected, connecting, edit, nested, childCoun
         if (onOpen) onOpen()
         else onEdit(fieldAt(event.target) ?? lastField.current)
       }} aria-label={card.title || kinds[card.kind]}>
-      <header className="card-kicker"><Icon size={14} /><span>{isContainer(card) && !edit ? card.title || kinds[card.kind] : kinds[card.kind]}</span>
+      {!card.art && <header className="card-kicker"><Icon size={14} /><span>{isContainer(card) && !edit ? card.title || kinds[card.kind] : kinds[card.kind]}</span>
         {card.locked && <Lock size={12} aria-label="Позиция заблокирована" />}
         {isContainer(card) && childCount !== undefined && <small>{childCount}</small>}
         {onToggle && !edit && <button type="button" className="container-toggle" aria-label={card.collapsed ? 'Раскрыть колонку' : 'Свернуть колонку'} aria-expanded={!card.collapsed}
           onDoubleClick={event => event.stopPropagation()} onClick={onToggle}>{card.collapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}</button>}
-      </header>
-      {edit ? <InlineCardEditor card={card} edit={edit} /> : nested ? <>
+      </header>}
+      {card.art ? <Graphic card={card} /> : edit ? <InlineCardEditor card={card} edit={edit} /> : nested ? <>
         <BoardPreview board={nested} />
         <div className="nested-title"><h2>{nested.name}</h2><span>{nested.cards.length}</span></div>
-      </> : !isContainer(card) && <>
+      </> : card.kind === 'palette' ? <PaletteCard card={card} /> : !isContainer(card) && <>
         {card.kind === 'image' && (source
           ? <img draggable={false} className="card-media" src={source} alt={card.title || 'Изображение на доске'} />
           : <div className="card-media image-empty"><ImagePlus size={27} /></div>)}

@@ -3,7 +3,9 @@ import { ArrowDownToLine, ArrowUpToLine, Copy, CopyPlus, Group, Lock, Maximize, 
 import { CanvasCard } from './Cards'
 import { canGroupSelection, cloneObjects, destination, groupCards, indexCards, isContainer, placeCards, removeCards, rootsOf, visibleCards, withDescendants, type Placement } from './organization'
 import { cloneBoardBranches } from './boardHierarchy'
-import { DynamicDock } from './DynamicDock'
+import { ArtControls, Graphic } from './Artwork'
+import { artworkCard, defaultInk, inkHit, isArtTool, type ArtSettings, type ArtTool } from './artwork'
+import { DynamicDock, type Tool } from './DynamicDock'
 import { CardActions } from './CardActions'
 import { bounds, closestPort, edgePath, fit, portPath, portPoint } from './geometry'
 import { newCard, safeUrl, uid, type Board, type Camera, type Card, type Kind, type PortSide } from './model'
@@ -37,6 +39,7 @@ let clipboard: { token: string; board: Board; boards: Map<string, Board>; ids: s
 const ports = Object.keys(portLabels) as PortSide[]
 type Gesture =
   | Wire
+  | { type: 'art'; start: Point; tool: ArtTool; ink: ArtSettings; points: Point[]; erased: Set<string> }
   | { type: 'section'; start: Point; origin: Point }
   | { type: 'pan'; start: Point; camera: Camera }
   | { type: 'select'; start: Point }
@@ -75,7 +78,11 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
   const storeRef = useRef(storeCamera)
   storeRef.current = storeCamera
   const pendingCamera = useRef<Camera | undefined>(undefined)
-  const [tool, setTool] = useState<'select' | 'pan' | 'connect' | 'section'>('select')
+  const [tool, setTool] = useState<Tool>('select')
+  const [ink, setInk] = useState(defaultInk)
+  const [artDraft, setArtDraft] = useState<{ id: string; tool: ArtTool; ink: ArtSettings }>()
+  const [artPreview, setArtPreview] = useState<Card>()
+  const [erasing, setErasing] = useState<Set<string>>()
   const [space, setSpace] = useState(false)
   const [selection, setSelection] = useState<string[]>([])
   const [edge, setEdge] = useState('')
@@ -220,6 +227,7 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
     setTool(next)
     setConnectFrom('')
     setMenu(false)
+    setArtDraft(undefined)
   }
 
   function remove(ids: string[], edgeId = '') {
@@ -258,6 +266,11 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
         event.preventDefault()
         setSpace(true)
       } else if (letter === 'Escape') {
+        if (gesture.current?.type === 'art') {
+          gesture.current = undefined
+          setArtPreview(undefined)
+          setErasing(undefined)
+        }
         setSelection([])
         setEdge('')
         chooseTool('select')
@@ -274,6 +287,9 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
       } else if (!modifier && !event.altKey) {
         if (letter === 'KeyV') chooseTool('select')
         if (letter === 'KeyH') chooseTool('pan')
+        if (letter === 'KeyB') chooseTool('draw')
+        if (letter === 'KeyR') chooseTool('shape')
+        if (letter === 'KeyL') chooseTool('line')
         if (letter === 'KeyS') chooseTool('section')
         if (letter === 'KeyC') chooseTool('connect')
         if (letter === 'Digit0') goToFit()
@@ -300,6 +316,7 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
 
   function canvasPointer(event: PointerEvent) {
     if ((event.target as Element).closest('[data-overlay]')) return
+    if (artDraft) setArtDraft(undefined)
     const start = relative(event)
     if (event.button === 1 || (event.button === 0 && (tool === 'pan' || space))) {
       begin(event, { type: 'pan', start, camera: cameraRef.current })
@@ -307,14 +324,17 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
     } else if (event.button === 0) {
       setSelection([]); setEdge(''); setConnectFrom('')
       if (tool === 'select') begin(event, { type: 'select', start })
+      if (isArtTool(tool)) begin(event, { type: 'art', tool, start, ink,
+        points: [worldPoint({ x: event.clientX, y: event.clientY })], erased: new Set() })
       if (tool === 'section') begin(event, { type: 'section', start, origin: worldPoint({ x: event.clientX, y: event.clientY }) })
     }
   }
 
   function cardPointer(event: PointerEvent, card: Card) {
-    if (event.button !== 0 || space || tool === 'pan' || tool === 'section') return
+    if (event.button !== 0 || space || tool === 'pan' || tool === 'section' || isArtTool(tool)) return
     if ((event.target as Element).closest('a,button,input,label') && tool !== 'connect') { event.stopPropagation(); return }
     event.stopPropagation()
+    if (artDraft) setArtDraft(undefined)
     setEdge('')
     if (tool === 'connect') {
       event.preventDefault()
@@ -354,6 +374,10 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
   function updateGesture(event: { clientX: number; clientY: number }) {
     const active = gesture.current
     if (!active) return
+    if (active.type === 'art') {
+      updateArtwork(active, event)
+      return
+    }
     const current = relative(event)
     const dx = current.x - active.start.x
     const dy = current.y - active.start.y
@@ -364,9 +388,13 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
     else if (active.type === 'select' || active.type === 'section') setMarquee({ start: active.start, end: current })
     else {
       const scale = cameraRef.current.scale
-      const next = active.cards.map(card => active.type === 'resize'
-        ? { ...card, w: Math.max(170, card.w + dx / scale), h: Math.max(122, card.h + dy / scale) }
-        : { ...card, x: card.x + dx / scale, y: card.y + dy / scale })
+      const next = active.cards.map(card => {
+        if (active.type !== 'resize') return { ...card, x: card.x + dx / scale, y: card.y + dy / scale }
+        let w = Math.max(card.art ? 12 : 170, card.w + dx / scale)
+        let h = Math.max(card.art ? 8 : 122, card.h + dy / scale)
+        if (card.art?.mode === 'shape' && card.art.shape === 'circle') w = h = Math.max(w, h)
+        return { ...card, w, h }
+      })
       if (active.type === 'move' && active.roots && board.cards.some(isContainer)) {
         const roots = active.roots.map(id => contents.byId.get(id)!)
         setDropTarget(destination(board.cards, roots, new Set(active.cards.map(card => card.id)), worldPoint({ x: event.clientX, y: event.clientY })))
@@ -400,6 +428,11 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
       setSelection(visibleCards(board.cards).filter(card => card.x < right && card.x + card.w > left && card.y < bottom && card.y + card.h > top).map(card => card.id))
     }
     const changed = previewRef.current
+    if (active.type === 'art') {
+      if (!cancelled) finishArtwork(active)
+      setArtPreview(undefined)
+      setErasing(undefined)
+    }
     if (!cancelled && didMove.current && active.type === 'section') {
       const end = worldPoint({ x: event.clientX, y: event.clientY })
       const x = Math.min(end.x, active.origin.x)
@@ -425,6 +458,44 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
     setPreview(undefined)
     setMarquee(undefined)
     setMoving(false)
+  }
+
+  function updateArtwork(active: Extract<Gesture, { type: 'art' }>, event: { clientX: number; clientY: number }) {
+    const point = worldPoint({ x: event.clientX, y: event.clientY })
+    const last = active.points.at(-1)!
+    const distance = Math.hypot(point.x - last.x, point.y - last.y)
+    if (active.tool === 'draw' && active.ink.brush === 'eraser') {
+      const radius = active.ink.width / cameraRef.current.scale / 2
+      const steps = Math.max(1, Math.ceil(distance / Math.max(2, radius)))
+      const before = active.erased.size
+      const candidates = visibleCards(board.cards).filter(card => card.kind === 'drawing' && !active.erased.has(card.id))
+      for (let step = 1; step <= steps; step++) {
+        const sample = { x: last.x + (point.x - last.x) * step / steps, y: last.y + (point.y - last.y) * step / steps }
+        for (const card of candidates) if (inkHit(card, sample, radius)) active.erased.add(card.id)
+      }
+      active.points = [point]
+      if (active.erased.size !== before) setErasing(new Set(active.erased))
+      return
+    }
+    if (active.tool === 'draw') {
+      if (distance >= 1 / cameraRef.current.scale) active.points.push(point)
+    } else active.points = [active.points[0], point]
+    setArtPreview(artworkCard(active.tool, active.ink, active.points, true))
+  }
+
+  function finishArtwork(active: Extract<Gesture, { type: 'art' }>) {
+    if (active.tool === 'draw' && active.ink.brush === 'eraser') {
+      if (active.erased.size) remove([...active.erased])
+      return
+    }
+    const start = active.points[0]
+    const end = active.points.at(-1)!
+    if (active.tool !== 'draw' && Math.hypot(end.x - start.x, end.y - start.y) * cameraRef.current.scale < 3) return
+    const card = artworkCard(active.tool, active.ink, active.points)
+    const target = destination(board.cards, [card], new Set(), start)
+    apply(current => ({ ...current, cards: placeCards([...current.cards, card], [card.id], target) }))
+    if (active.tool !== 'draw') chooseTool('select')
+    setSelection([card.id])
   }
 
   function connect(from: string, to: string, fromSide?: PortSide, toSide?: PortSide) {
@@ -578,6 +649,12 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
   function edit(card: Card, focus: InlineEdit['focus'] = 'title') {
     if (tool !== 'select' || space) return
     setSelection([card.id])
+    if (card.art) {
+      const mode = card.art.mode
+      setArtDraft({ id: card.id, tool: mode === 'shape' || mode === 'line' ? mode : 'draw',
+        ink: { ...defaultInk, ...card.art, brush: mode === 'marker' ? 'marker' : 'brush' } })
+      return
+    }
     setEditor({ card, fresh: false, focus })
   }
 
@@ -585,7 +662,8 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
     const previous = session.card
     const changed = previous.title !== card.title || previous.body !== card.body ||
       (previous.url ?? '') !== (card.url ?? '') || previous.image !== card.image ||
-      JSON.stringify(previous.tasks ?? []) !== JSON.stringify(card.tasks ?? [])
+      JSON.stringify(previous.tasks ?? []) !== JSON.stringify(card.tasks ?? []) ||
+      JSON.stringify(previous.swatches ?? []) !== JSON.stringify(card.swatches ?? [])
     if (session.fresh && card.kind === 'board' && !card.title) card.title = 'Новая доска'
     if (session.fresh || changed) {
       apply(current => ({ ...current, cards: session.fresh
@@ -599,7 +677,7 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
   const edges = useMemo(() => getEdges(cards, board.connections), [cards, board.connections])
   const center = { x: size.w / 2, y: size.h / 2 }
   const selected = selection.length === 1 ? board.cards.find(card => card.id === selection[0]) : undefined
-  const actionsAvailable = tool === 'select' && !space && !moving && !preview && !editor && !menu
+  const actionsAvailable = tool === 'select' && !space && !moving && !preview && !editor && !artDraft && !menu
 
   function duplicateSelection(ids = selection) {
     if (!ids.length) return
@@ -670,6 +748,7 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
           event.stopPropagation()
           begin(event, { type: 'resize', start: relative(event), cards: [card] })
         }}
+        erasing={erasing?.has(card.id)}
         nested={card.boardId ? boards.get(card.boardId) : undefined}
         childCount={isContainer(card) ? contents.children.get(card.id)?.length ?? 0 : undefined}
         onToggle={card.kind === 'column' ? () => toggleColumn(card.id) : undefined}
@@ -686,9 +765,9 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
           if (tool === 'connect') return
           apply(current => ({ ...current, cards: current.cards.map(item => item.id === card.id ? { ...item, tasks: item.tasks?.map(task => task.id === id ? { ...task, done: !task.done } : task) } : item) }))
         }} />)}
-  </>, [edges, edge, tool, space, cards, selection, connectFrom, board, apply, editor, boards, contents, openBoard])
+  </>, [edges, edge, tool, space, cards, selection, connectFrom, board, apply, editor, boards, contents, openBoard, erasing, artDraft])
 
-  return <div className={`canvas${tool === 'pan' || space ? ' pan' : ''}${moving ? ' panning' : ''}${tool === 'connect' || tool === 'section' ? ' linking' : ''}${editor ? ' editing-card' : ''}`}
+  return <div className={`canvas${tool === 'pan' || space ? ' pan' : ''}${moving ? ' panning' : ''}${tool === 'connect' || tool === 'section' || isArtTool(tool) ? ' linking' : ''}${editor ? ' editing-card' : ''}`}
     ref={surface} tabIndex={0} aria-label="Полотно доски" onPointerDown={canvasPointer}
     onPointerMove={move} onPointerLeave={() => { cursor.current = undefined }}
     onPointerUp={event => finish(event)} onPointerCancel={event => finish(event, true)}
@@ -714,6 +793,7 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
     <div ref={grid} className="canvas-grid" aria-hidden="true" />
     <div ref={world} className="world">
       {worldContent}
+      {artPreview && <div className="art-preview" style={{ left: artPreview.x, top: artPreview.y, width: artPreview.w, height: artPreview.h }}><Graphic card={artPreview} /></div>}
       {dropTarget?.line && <div className="column-insertion" style={{ left: dropTarget.line.x, top: dropTarget.line.y, width: dropTarget.line.w }} />}
       <svg className="connections wire-overlay" aria-hidden="true"><path ref={wirePath} className="wire-preview" /></svg>
       {selected && actionsAvailable && <div ref={node => {
@@ -738,7 +818,7 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
       left: Math.min(marquee.start.x, marquee.end.x), top: Math.min(marquee.start.y, marquee.end.y),
       width: Math.abs(marquee.start.x - marquee.end.x), height: Math.abs(marquee.start.y - marquee.end.y),
     }} />}
-    {!board.cards.length && !editor && <div className="empty-canvas" data-overlay>
+    {!board.cards.length && !editor && tool === 'select' && <div className="empty-canvas" data-overlay>
       <ScanLine size={30} /><h2>Доска пока пуста</h2><p>Начните с заметки или добавьте изображение.</p>
       <button onClick={() => create('note')} className="button primary"><Plus size={16} /> Создать заметку</button>
     </div>}
@@ -768,7 +848,19 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
       ]}
       recolor={(id, tone) => apply(current => ({ ...current, cards: current.cards.map(card => card.id === id ? { ...card, tone } : card) }))} />
     <DynamicDock menu={menu} setMenu={setMenu} create={create} tool={tool} temporaryPan={space} chooseTool={chooseTool}
-      undo={undo} redo={redo} canUndo={canUndo} canRedo={canRedo} viewportWidth={size.w} />
+      undo={undo} redo={redo} canUndo={canUndo} canRedo={canRedo} viewportWidth={size.w}
+      artControls={artDraft ? <ArtControls tool={artDraft.tool} settings={artDraft.ink}
+        update={value => setArtDraft({ ...artDraft, ink: value })} cancel={() => setArtDraft(undefined)}
+        save={() => {
+          apply(current => ({ ...current, cards: current.cards.map(card => {
+            if (card.id !== artDraft.id || !card.art) return card
+            const { brush, ...style } = artDraft.ink
+            const art = { ...card.art, ...style }
+            if (art.mode === 'shape' && art.shape === 'circle') return { ...card, art, w: Math.min(card.w, card.h), h: Math.min(card.w, card.h) }
+            return { ...card, art }
+          }) }))
+          setArtDraft(undefined)
+        }} /> : isArtTool(tool) ? <ArtControls tool={tool} settings={ink} update={setInk} /> : undefined} />
     <div className="navigation-controls" data-overlay>
       {cards.length > 0 && <MiniMap cards={cards} edges={edges} cameraRef={cameraRef} paintRef={paintMiniMap} size={size} onMove={point => {
         const camera = cameraRef.current

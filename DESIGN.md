@@ -19,13 +19,17 @@ Hover opens the panel, and pointer exit gives a 200 ms grace period before closi
 
 ## Dock and card actions
 
-The dock groups navigation, card creation, connections and undo/redo. The add menu opens from its trigger and offers the five existing card types. Notes, stickies, checklists and links start an inline draft. The image action opens the system file picker.
+The dock groups navigation, card creation, drawing, organization, connections and undo/redo. The add menu opens from its trigger and groups materials, organization and color. Notes, stickies, checklists and links start an inline draft. The image action opens the system file picker.
 
 A single selected card has a screen-space action bar. It stays within the visible workspace and releases input during a drag. Notes, sticky notes and checklists support muted color presets. Images and links retain their original surfaces.
 
 ## Organization
 
 Columns lay out their members vertically and show the insertion position while a card moves. Sections keep a free arrangement. Groups move together. Container membership is explicit, and removing a container releases its members. Nested board tiles show a preview and open on double-click. Breadcrumbs return to the parent camera. Removing a nested tile releases its board into the board list.
+
+## Creative tools
+
+Keep brush, marker, eraser, vector shapes and free lines in the dock. Show relevant stroke and fill settings above it. Drawings, shapes and free lines use transparent canvas surfaces. The eraser removes complete strokes. Selected objects use the existing actions bar and resize handles. Palette cards show the swatch with its uppercase HEX value and copy the color when pressed.
 
 ## Direct interaction
 
