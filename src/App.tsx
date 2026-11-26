@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Archive, Boxes, ChevronRight, CircleCheck, CircleAlert, Clapperboard, Ellipsis, FolderKanban, GraduationCap, House, Inbox, LoaderCircle, Pencil, Plus, Trash2, X } from 'lucide-react'
 import Canvas from './Canvas'
 import { BoardPreview } from './BoardPreview'
 import { FloatingSidebar } from './FloatingSidebar'
 import { colors, uid, type Board, type Camera } from './model'
+import { layoutCards, removeCards } from './organization'
+import { ancestorsOf, boardParents, rootBoards } from './boardHierarchy'
 import { loadWorkspace, saveBoardCamera, saveWorkspace } from './storage'
 
 const sections = [
@@ -34,7 +36,11 @@ export default function App() {
   const firstBoardAction = useRef<HTMLButtonElement>(null)
   const histories = useRef(new Map<string, History>())
   const lastSaved = useRef(0)
-  const board = boards.find(item => item.id === active)
+  const byId = useMemo(() => new Map(boards.map(item => [item.id, item])), [boards])
+  const parents = useMemo(() => boardParents(boards), [boards])
+  const roots = useMemo(() => rootBoards(boards, parents), [boards, parents])
+  const board = byId.get(active)
+  const ancestors = board ? ancestorsOf(board.id, parents) : []
   const latestBoard = useRef(board)
   latestBoard.current = board
   const history = histories.current.get(active)
@@ -86,33 +92,54 @@ export default function App() {
     setBoardMenu(false)
     if (destination === 'sandbox') {
       if (board) return
-      const recent = [...boards].sort((a, b) => b.updated - a.updated)[0]
+      const recent = [...roots].sort((a, b) => b.updated - a.updated)[0]
       setActive(recent?.id ?? 'sandbox')
     } else setActive(destination)
   }
 
-  function apply(change: (current: Board) => Board) {
-    const current = latestBoard.current
-    if (!current || current.id !== board?.id) return
-    const next = change(current)
-    if (next === current) return
-    const stack = histories.current.get(current.id) ?? { past: [], future: [] }
-    stack.past = [...stack.past.slice(-79), current]
+  function writeBoard(next: Board, previous: Board, additions: Board[] = []) {
+    setBoards(current => {
+      const all = new Map([...current, ...additions].map(item => [item.id, item]))
+      const oldCards = new Map(previous.cards.map(card => [card.id, card]))
+      all.set(next.id, next)
+      for (const card of next.cards) {
+        if (!card.boardId) continue
+        const child = all.get(card.boardId)
+        if (!child) {
+          all.set(card.boardId, { id: card.boardId, name: card.title, color: next.color,
+            updated: Date.now(), nested: true, cards: [], connections: [] })
+        } else if (oldCards.has(card.id) && card.title !== oldCards.get(card.id)?.title) {
+          all.set(child.id, { ...child, name: card.title, updated: Date.now() })
+        }
+      }
+      return [...all.values()]
+    })
+  }
+
+  function apply(change: (current: Board) => Board, additions?: Board[], target = latestBoard.current) {
+    if (!target) return
+    const next = change(target)
+    if (next === target) return
+    const stack = histories.current.get(target.id) ?? { past: [], future: [] }
+    stack.past = [...stack.past.slice(-79), target]
     stack.future = []
-    histories.current.set(current.id, stack)
-    const saved = { ...next, updated: Date.now() }
-    latestBoard.current = saved
-    setBoards(boards => boards.map(item => item.id === saved.id ? saved : item))
+    histories.current.set(target.id, stack)
+    const saved = { ...next, cards: layoutCards(next.cards), updated: Date.now(), nestedModified: next.nested || next.nestedModified }
+    if (target.id === latestBoard.current?.id) latestBoard.current = saved
+    writeBoard(saved, target, additions)
   }
 
   function restore(direction: 'undo' | 'redo') {
-    if (!board || !history) return
+    const current = latestBoard.current
+    if (!current || !history) return
     const source = direction === 'undo' ? history.past : history.future
     const target = direction === 'undo' ? history.future : history.past
     const next = source.pop()
     if (!next) return
-    target.push(board)
-    setBoards(current => current.map(item => item.id === next.id ? { ...item, cards: next.cards, connections: next.connections, updated: Date.now() } : item))
+    target.push(current)
+    const saved = { ...current, cards: next.cards, connections: next.connections, releasedBoardIds: next.releasedBoardIds, updated: Date.now() }
+    latestBoard.current = saved
+    writeBoard(saved, current)
   }
 
   function updateCameraError(id: string, failed: boolean) {
@@ -157,29 +184,40 @@ export default function App() {
       navigate(next.id)
     } else if (dialog?.type === 'rename') {
       const id = dialog.board.id
-      setBoards(current => current.map(item => item.id === id ? { ...item, name, updated: Date.now() } : item))
+      const parent = parents.get(id)
+      if (parent) apply(current => ({
+        ...current, cards: current.cards.map(card => card.boardId === id ? { ...card, title: name } : card),
+      }), undefined, parent)
+      else setBoards(current => current.map(item => item.id === id ? { ...item, name, updated: Date.now() } : item))
     } else if (dialog?.type === 'delete') {
       const id = dialog.board.id
-      const remaining = boards.filter(item => item.id !== id)
-      histories.current.delete(id)
-      removedBoards.current.add(id)
-      cameras.current.delete(id)
-      pendingCameras.current.delete(id)
-      updateCameraError(id, false)
-      setBoards(remaining)
-      if (active === id) navigate(remaining[0]?.id ?? 'sandbox')
+      const parent = parents.get(id)
+      if (parent) {
+        apply(current => removeCards(current, current.cards.filter(card => card.boardId === id).map(card => card.id), ''), undefined, parent)
+        navigate(parent.id)
+      } else {
+        const promoted = new Set([...(dialog.board.releasedBoardIds ?? []), ...dialog.board.cards.flatMap(card => card.boardId ? [card.boardId] : [])])
+        const remaining = boards.filter(item => item.id !== id).map(item => promoted.has(item.id) ? { ...item, nested: false } : item)
+        histories.current.delete(id)
+        removedBoards.current.add(id)
+        cameras.current.delete(id)
+        pendingCameras.current.delete(id)
+        updateCameraError(id, false)
+        setBoards(remaining)
+        if (active === id) navigate(roots.find(item => item.id !== id)?.id ?? promoted.values().next().value ?? 'sandbox')
+      }
     }
     setDialog(undefined)
   }
 
   const status = cameraError ? 'error' : saveState
 
-  return <div className="shell">
+  return <div className={board ? 'shell board-open' : 'shell'}>
     <FloatingSidebar active={board ? 'sandbox' : active} menuOpen={boardMenu === 'sidebar'}>
         <div className="navigation">
           <h2 data-sidebar-label>Пространства</h2>
           <nav aria-label="Пространства">
-            <div className="nav-highlight" aria-hidden="true" />
+            <div className="nav-highlight" data-morph-marker aria-hidden="true" />
             {sections.map(({ id, title, icon: Icon }) => <button key={id} title={title} aria-label={title} onClick={() => navigate(id)}
               className={`nav-item${active === id || (id === 'sandbox' && board) ? ' nav-active' : ''}`} aria-current={active === id ? 'page' : undefined}>
               <Icon size={17} strokeWidth={1.7} /><span data-sidebar-label>{title}</span>
@@ -190,7 +228,7 @@ export default function App() {
         <div className="board-list">
           <div className="board-list-title"><h2 data-sidebar-label>Мои доски</h2><button className="icon-button" title="Новая доска" aria-label="Новая доска" disabled={!loaded} onClick={() => setDialog({ type: 'create' })}><Plus size={17} /></button></div>
           <nav aria-label="Мои доски">
-            {boards.map(item => <div key={item.id} className={`board-row${active === item.id ? ' current-board' : ''}`}>
+            {roots.map(item => <div key={item.id} className={`board-row${active === item.id ? ' current-board' : ''}`}>
               <button className="board-link" onClick={() => navigate(item.id)} title={item.name} aria-label={item.name} aria-current={active === item.id ? 'page' : undefined}>
                 <FolderKanban size={16} strokeWidth={1.65} /><span data-sidebar-label>{item.name}</span>
               </button>
@@ -208,6 +246,9 @@ export default function App() {
         <div className="breadcrumbs">
           {board ? <>
             <span className="breadcrumb-section"><Boxes size={16} /><span>Песочница</span></span>
+            {ancestors.map(parent => <span className="breadcrumb-parent" key={parent.id}>
+              <ChevronRight size={14} /><button onClick={() => navigate(parent.id)}>{parent.name}</button>
+            </span>)}
             <ChevronRight size={14} /><h1 className="breadcrumb-current">{board.name}</h1>
           </> : section && <><section.icon size={16} /><span className="breadcrumb-current">{section.title}</span></>}
         </div>
@@ -226,9 +267,9 @@ export default function App() {
           </>}
         </div>
       </header>
-      {board ? <Canvas key={board.id} board={board} initialCamera={cameras.current.get(board.id) ?? board.camera} apply={apply} storeCamera={camera => storeCamera(board.id, camera)}
+      {board ? <Canvas key={board.id} board={board} boards={byId} openBoard={navigate} initialCamera={cameras.current.get(board.id) ?? board.camera} apply={apply} storeCamera={camera => storeCamera(board.id, camera)}
         undo={() => restore('undo')} redo={() => restore('redo')} canUndo={Boolean(history?.past.length)} canRedo={Boolean(history?.future.length)} />
-        : active === 'home' ? <Home boards={boards} navigate={navigate} create={() => setDialog({ type: 'create' })} />
+        : active === 'home' ? <Home boards={roots} navigate={navigate} create={() => setDialog({ type: 'create' })} />
           : loaded && <div className="placeholder">
             <div className="space-icon">{section && <section.icon size={25} strokeWidth={1.5} />}</div>
             <h1>{section?.title}</h1><p>{section?.description}</p>
@@ -265,7 +306,7 @@ function BoardForm({ value, onClose, onSubmit }: { value: BoardDialog; onClose: 
   return <dialog ref={dialog} className="dialog" onCancel={event => { event.preventDefault(); onClose() }}>
     <form onSubmit={event => { event.preventDefault(); if (value.type === 'delete' || name.trim()) onSubmit(name.trim()) }}>
       <div className="dialog-heading"><FolderKanban size={19} /><h2>{title}</h2><button type="button" className="icon-button" onClick={onClose} aria-label="Закрыть"><X size={17} /></button></div>
-      {value.type === 'delete' ? <p className="muted">Доска «{value.board.name}» и её карточки будут удалены.</p>
+      {value.type === 'delete' ? <p className="muted">Доска «{value.board.name}» будет удалена из текущего пространства. Вложенные доски сохранятся в списке досок.</p>
         : <label className="field">Название<input autoFocus required maxLength={80} value={name} placeholder="Название доски" onChange={event => setName(event.target.value)} /></label>}
       <footer className="dialog-footer"><button type="button" className="button" onClick={onClose}>Отмена</button><button type="submit" className={`button ${value.type === 'delete' ? 'danger' : 'primary'}`}>{value.type === 'create' ? 'Создать' : value.type === 'rename' ? 'Сохранить' : 'Удалить'}</button></footer>
     </form>

@@ -1,0 +1,102 @@
+import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { morphLead, morphTrail, snap, spring, springLoop } from './spring'
+
+export function useVerticalMorph(
+  host: RefObject<HTMLElement | null>, itemSelector: string, activeSelector: string, active: string | boolean,
+) {
+  const refresh = useRef<(() => void) | null>(null)
+
+  useLayoutEffect(() => {
+    const root = host.current!
+    const marker = root.querySelector<HTMLElement>('[data-morph-marker]')!
+    const list = marker.parentElement!
+    const top = spring(0, morphLead.k, morphLead.c)
+    const bottom = spring(32, morphLead.k, morphLead.c)
+    const springs = [top, bottom]
+    let hovered: HTMLElement | null = null
+    let focused: HTMLElement | null = null
+    let target: HTMLElement | null = null
+    let positions = new Map<HTMLElement, { top: number; height: number }>()
+
+    const loop = springLoop(() => springs, () => {
+      const start = Math.max(0, Math.min(top.x, bottom.x - 16))
+      marker.style.transform = `translateY(${start}px)`
+      marker.style.height = `${Math.max(16, bottom.x - start)}px`
+    })
+
+    function select() {
+      const next = hovered ?? focused ?? list.querySelector<HTMLElement>(activeSelector)
+      if (next === target) return
+      marker.hidden = !next
+      if (next) {
+        const geometry = positions.get(next)
+        if (!geometry) return
+        const down = geometry.top >= top.x
+        Object.assign(top, down ? morphTrail : morphLead)
+        Object.assign(bottom, down ? morphLead : morphTrail)
+        top.t = geometry.top
+        bottom.t = geometry.top + geometry.height
+        if (!target) { snap(top); snap(bottom) }
+        loop.wake()
+      }
+      target = next
+    }
+
+    const row = (node: EventTarget | null) => node instanceof Element ? node.closest<HTMLElement>(itemSelector) : null
+    const over = (event: PointerEvent) => {
+      if (event.pointerType === 'touch') return
+      const item = row(event.target)
+      if (item && item !== hovered) { hovered = item; select() }
+    }
+    const leave = () => { hovered = null; select() }
+    const focus = (event: FocusEvent) => {
+      const item = row(event.target)
+      focused = item?.matches(':focus-visible') ? item : null
+      if (focused) hovered = null
+      select()
+    }
+    const blur = (event: FocusEvent) => {
+      if (row(event.relatedTarget)) return
+      focused = null
+      select()
+    }
+    const measure = () => {
+      positions = new Map([...list.querySelectorAll<HTMLElement>(itemSelector)].map(el => [
+        el, { top: el.offsetTop, height: el.offsetHeight },
+      ]))
+    }
+    const observer = new ResizeObserver(() => {
+      measure()
+      if (target && positions.has(target)) {
+        const next = positions.get(target)!
+        if (top.t === next.top && bottom.t === next.top + next.height) return
+        top.t = next.top
+        bottom.t = next.top + next.height
+        loop.wake()
+      }
+    })
+    observer.observe(list)
+    refresh.current = () => {
+      measure()
+      if (list.closest('[inert]')) { hovered = null; focused = null }
+      marker.hidden = true
+      select()
+      if (target) marker.hidden = false
+    }
+    list.addEventListener('pointerover', over)
+    list.addEventListener('pointerleave', leave)
+    list.addEventListener('focusin', focus)
+    list.addEventListener('focusout', blur)
+    return () => {
+      refresh.current = null
+      observer.disconnect()
+      loop.dispose()
+      list.removeEventListener('pointerover', over)
+      list.removeEventListener('pointerleave', leave)
+      list.removeEventListener('focusin', focus)
+      list.removeEventListener('focusout', blur)
+    }
+  }, [host, itemSelector, activeSelector])
+
+  useLayoutEffect(() => refresh.current?.(), [active])
+}

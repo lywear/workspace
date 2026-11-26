@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { Copy, Palette, Pencil, Trash2, X } from 'lucide-react'
+import { Copy, Ellipsis, Palette, Pencil, Trash2, X } from 'lucide-react'
 import type { Camera, Card, CardTone } from './model'
 import { clamp } from './spring'
 import { useSpringSurface } from './springSurface'
@@ -11,13 +11,13 @@ const tones: { tone?: CardTone; title: string }[] = [
   { tone: 'slate', title: 'Сланцевый' },
   { tone: 'rose', title: 'Пыльная роза' },
 ]
-const supportsColor = (card: Card) => card.kind === 'note' || card.kind === 'sticky' || card.kind === 'checklist'
+const supportsColor = (card: Card) => card.kind === 'note' || card.kind === 'sticky' || card.kind === 'checklist' || card.kind === 'section'
 
 function place(card: Card, camera: Camera, size: { w: number; h: number }) {
   const inset = 8
   const gap = 8
   const height = 38
-  const width = supportsColor(card) ? 168 : 112
+  const width = supportsColor(card) ? 180 : 140
   const left = camera.x + card.x * camera.scale
   const top = camera.y + card.y * camera.scale
   const right = left + card.w * camera.scale
@@ -32,10 +32,11 @@ function place(card: Card, camera: Camera, size: { w: number; h: number }) {
   return { x, y: inset, width }
 }
 
-export function CardActions({ card, cameraRef, paintRef, size, available, edit, duplicate, remove, recolor }: {
+export function CardActions({ card, cameraRef, paintRef, size, available, edit, duplicate, remove, options, recolor }: {
   card?: Card; cameraRef: RefObject<Camera>; paintRef: RefObject<((camera: Camera) => void) | null>
   size: { w: number; h: number }; available: boolean
   edit: (card: Card) => void; duplicate: (card: Card) => void; remove: (id: string) => void
+  options: (card: Card) => { title: string; action: () => void }[]
   recolor: (id: string, tone: Card['tone']) => void
 }) {
   const [, paint] = useState<Camera>()
@@ -52,7 +53,11 @@ export function CardActions({ card, cameraRef, paintRef, size, available, edit, 
     if (placement && card) last.current = { placement, card }
   })
   const surface = useSpringSurface(shown)
+  const [optionsFor, setOptionsFor] = useState<string>()
   const [colorFor, setColorFor] = useState<string>()
+  const more = useRef<HTMLButtonElement>(null)
+  const firstOption = useRef<HTMLButtonElement>(null)
+  const focusOption = useRef(false)
   const colorButton = useRef<HTMLButtonElement>(null)
   const firstColor = useRef<HTMLButtonElement>(null)
   const focusColor = useRef(false)
@@ -60,6 +65,11 @@ export function CardActions({ card, cameraRef, paintRef, size, available, edit, 
   useLayoutEffect(() => {
     if (!shown || colorFor !== card?.id) setColorFor(undefined)
   }, [shown, card?.id, colorFor])
+  useLayoutEffect(() => {
+    if (!shown || optionsFor !== card?.id) setOptionsFor(undefined)
+    else if (focusOption.current) firstOption.current?.focus({ preventScroll: true })
+    focusOption.current = false
+  }, [shown, card?.id, optionsFor])
   useLayoutEffect(() => {
     if (colorFor && focusColor.current) firstColor.current?.focus({ preventScroll: true })
     if (!colorFor && restoreFocus.current) colorButton.current?.focus({ preventScroll: true })
@@ -69,6 +79,7 @@ export function CardActions({ card, cameraRef, paintRef, size, available, edit, 
 
   const anchor = placement ?? last.current?.placement
   const target = placement ? card : last.current?.card
+  const showOptions = Boolean(target && optionsFor === target.id)
   const showColors = Boolean(target && colorFor === target.id)
 
   function closeColors(keyboard = false) {
@@ -79,7 +90,9 @@ export function CardActions({ card, cameraRef, paintRef, size, available, edit, 
   return <div className="card-actions-anchor" data-overlay style={anchor && { left: anchor.x, top: anchor.y, width: anchor.width }}>
     <div ref={surface} className="card-actions spring-surface" role="group" aria-label="Действия с карточкой" aria-hidden={!shown} inert={!shown}
       onKeyDown={event => {
-        if (showColors && event.key === 'Escape') { event.preventDefault(); closeColors(true) }
+        if (event.key !== 'Escape') return
+        if (showColors) { event.preventDefault(); closeColors(true) }
+        if (showOptions) { event.preventDefault(); setOptionsFor(undefined); more.current?.focus({ preventScroll: true }) }
       }}>
       {target && (showColors ? <>
         <div role="group" aria-label="Цвет карточки" className="card-colors">
@@ -95,11 +108,21 @@ export function CardActions({ card, cameraRef, paintRef, size, available, edit, 
         <button type="button" title="Дублировать карточку" aria-label="Дублировать карточку" onClick={() => duplicate(target)}><Copy size={16} /></button>
         {supportsColor(target) && <button type="button" ref={colorButton} title="Изменить цвет" aria-label="Изменить цвет" aria-expanded={false}
           onClick={event => {
+            setOptionsFor(undefined)
             focusColor.current = event.detail === 0
             setColorFor(target.id)
           }}><Palette size={16} /></button>}
+        <button type="button" ref={more} aria-expanded={showOptions} title="Другие действия" aria-label="Другие действия" onClick={event => {
+          focusOption.current = event.detail === 0
+          setOptionsFor(showOptions ? undefined : target.id)
+        }}><Ellipsis size={16} /></button>
         <button type="button" className="remove-card" title="Удалить карточку" aria-label="Удалить карточку" onClick={() => remove(target.id)}><Trash2 size={16} /></button>
       </>)}
+      {target && showOptions && !showColors && <div className={`popover object-options${anchor && size.h - anchor.y < 260 ? ' above' : ''}`}
+        style={anchor && { left: clamp(anchor.width - 190, 8 - anchor.x, Math.max(8 - anchor.x, size.w - 198 - anchor.x)) }}>
+        {options(target).map(({ title, action }, index) => <button type="button" key={title} ref={index === 0 ? firstOption : undefined}
+          onClick={() => { setOptionsFor(undefined); action() }}>{title}</button>)}
+      </div>}
     </div>
   </div>
 }

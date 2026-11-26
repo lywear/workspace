@@ -13,24 +13,38 @@ Workspace is a desktop tool for organising personal boards. Graphite surfaces an
 
 The top bar, navigation panel and tool dock share a translucent graphite tint, a fine light rim and a soft shadow. The top bar spans the window with 14 px side insets. The navigation panel sits below it, with a 58 px icon rail that expands to 232 px. A long board list scrolls inside the panel.
 
-The workspace background continues behind the chrome. A fixed 86 px rail and 58 px header space preserve the canvas interaction rectangle, so opening or pinning the navigation leaves the camera and cards in place. The chrome uses a stable translucent tint during camera movement. Panning translates the grid layer, and zoom updates its dot spacing. The home layout reserves space for the expanded sidebar at all times.
+The workspace background continues behind the chrome. The canvas uses the whole window. The sidebar, header and dock float above it, so opening or pinning navigation leaves the camera and cards in place. The chrome uses a stable translucent tint during camera movement. Panning translates the grid layer, and zoom updates its dot spacing. The minimap updates its viewport outline on a separate layer so camera motion can reuse the drawing of cards and connections. The home layout reserves space for the expanded sidebar at all times.
 
 Hover opens the panel, and pointer exit gives a 200 ms grace period before closing. Keyboard focus and the navigation button provide access by keyboard and touch. The pin and open board menus keep the panel expanded. Pinning lasts until the page is reloaded.
 
 ## Dock and card actions
 
-The dock groups navigation, card creation, connections and undo/redo. The add menu opens from its trigger and offers the five existing card types. Notes, stickies, checklists and links start an inline draft. The image action opens the system file picker.
+The dock groups navigation, card creation, drawing, organization, connections and undo/redo. The add menu opens from its trigger and groups text, materials, organization and color. Notes, stickies, checklists, links and tables start an inline draft. Image and attachment actions open the system file picker.
 
 A single selected card has a screen-space action bar. It stays within the visible workspace and releases input during a drag. Notes, sticky notes and checklists support muted color presets. Images and links retain their original surfaces.
+
+## Organization
+
+Columns lay out their members vertically and show the insertion position while a card moves. Sections keep a free arrangement. A group can include columns, sections and other groups in the same area. Moving the group translates each member once. Container membership is explicit, and removing a container releases its members. Nested board tiles show a preview and open on double-click. Breadcrumbs return to the parent camera. Removing a nested tile releases its board into the board list.
+
+## Creative tools
+
+Keep brush, marker, eraser, vector shapes and free lines in the dock. Show relevant stroke and fill settings above it. Drawings, shapes and free lines use transparent canvas surfaces. The eraser removes complete strokes. Selected objects use the existing actions bar and resize handles. Palette cards show the swatch with its uppercase HEX value and copy the color when pressed.
+
+## Extended content
+
+Notes start with a plain text field. The formatting action reveals block styles, inline marks and link and color controls within the card. Documents share the same editing controls in a full-size dialog and show a text preview on the board. Save or cancel a document as one drafting session.
+
+Tables use compact cells with inline controls for rows, columns and column widths. Attachments show their original filename, type and size. Images offer a live preview of their crop, rotation and aspect ratio within their card. The source stays available for download on both attachment and image cards.
 
 ## Direct interaction
 
 Double-click card content to edit it in place. Fields grow with the draft, and Enter inserts a checklist item. Clicking outside or moving focus outside commits one history entry. Escape discards the draft. Manual resizing is available when editing is closed.
 
-Image drops are placed at the drop point. Clipboard images, URLs and text are placed at the pointer or camera center. Text fields retain the browser’s paste and text undo behavior. Selection ports draw a preview and snap to the destination card. Connections created with the toolbar retain the existing automatic anchors.
+Image drops are placed at the drop point. Clipboard images, URLs and text are placed at the pointer or camera center. Text fields retain the browser’s paste and text undo behavior. Selection ports draw a free preview. After 220 ms continuously over a destination card the preview snaps to it. Releasing over a valid card connects immediately. Connections created with the toolbar retain the existing automatic anchors.
 
 ## Motion
 
-The sidebar width, label cascade and navigation highlight adapt [Sidebar Collapse](https://designbookmark.com/motion-src/sidebar-collapse/index.html). Labels follow the current spring width, and rows and controls keep their anchors throughout a reversal. A single vertical highlight follows pointer or keyboard focus and returns to the active row. It shares the leading and trailing spring pairs of Morph Tooltip. The active row keeps its own marker. The toolbar uses one [Morph Tooltip](https://designbookmark.com/motion-src/morph-tooltip/index.html) with independent leading and trailing springs, directional labels and a sprung tail. The add menu and contextual actions use an interruptible spring for opacity and transform.
+The sidebar width, label cascade and navigation highlight adapt [Sidebar Collapse](https://designbookmark.com/motion-src/sidebar-collapse/index.html). Labels follow the current spring width, and rows and controls keep their anchors throughout a reversal. A single vertical highlight follows pointer or keyboard focus and returns to the active row. It shares the leading and trailing spring pairs of Morph Tooltip with the add menu. The active row keeps its own marker. The toolbar uses one [Morph Tooltip](https://designbookmark.com/motion-src/morph-tooltip/index.html) with independent leading and trailing springs, directional labels and a sprung tail. The add menu and contextual actions use an interruptible spring for opacity and transform.
 
 [DesignBookmark’s shared integrator](https://designbookmark.com/motion-src/shared/motion.js) and the component stiffness and damping values are retained. Motion updates DOM styles directly and stops at rest. With reduced motion, spring targets are applied immediately.

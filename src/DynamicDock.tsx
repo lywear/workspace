@@ -1,14 +1,17 @@
-import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from 'react'
-import { ChevronDown, Hand, Link2, MousePointer2, Plus, Redo2, Undo2 } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { ChevronDown, Hand, Link2, MousePointer2, MoveUpRight, Pencil, Plus, Redo2, ScanLine, Shapes, Undo2 } from 'lucide-react'
+import type { ArtTool } from './artwork'
 import { kinds, type Kind } from './model'
 import { kindIcons } from './icons'
 import { clamp } from './spring'
 import { useSpringSurface } from './springSurface'
 import { MorphToolbar } from './MorphToolbar'
+import { useVerticalMorph } from './verticalMorph'
 
-type Tool = 'select' | 'pan' | 'connect'
+export type Tool = 'select' | 'pan' | 'connect' | 'section' | ArtTool
 
-export function DynamicDock({ menu, setMenu, create, tool, temporaryPan, chooseTool, undo, redo, canUndo, canRedo, viewportWidth }: {
+export function DynamicDock({ menu, setMenu, create, tool, temporaryPan, chooseTool, undo, redo, canUndo, canRedo, viewportWidth, artControls }: {
+  artControls?: ReactNode
   menu: boolean; setMenu: (open: boolean) => void; create: (kind: Kind) => void
   tool: Tool; temporaryPan: boolean; chooseTool: (tool: Tool) => void
   undo: () => void; redo: () => void; canUndo: boolean; canRedo: boolean; viewportWidth: number
@@ -16,6 +19,7 @@ export function DynamicDock({ menu, setMenu, create, tool, temporaryPan, chooseT
   const dock = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const panel = useSpringSurface(menu)
+  useVerticalMorph(panel, '.create-option', '[data-default-option]', menu)
   const focusMenu = useRef(false)
 
   useLayoutEffect(() => {
@@ -56,16 +60,27 @@ export function DynamicDock({ menu, setMenu, create, tool, temporaryPan, chooseT
       if (!menu && event.target === trigger.current && (event.key === 'Enter' || event.key === ' ')) focusMenu.current = true
     }}>
     <div id="canvas-add-menu" className="create-menu popover spring-surface" ref={panel} aria-hidden={!menu} inert={!menu} aria-label="Тип карточки">
-      {(Object.keys(kinds) as Kind[]).map(kind => {
-        const Icon = kindIcons[kind]
-        return <button key={kind} onClick={() => create(kind)}><Icon size={17} />{kinds[kind]}</button>
-      })}
+      <div className="menu-highlight" data-morph-marker aria-hidden="true" hidden />
+      {([{ label: 'Записи', items: ['note', 'sticky', 'checklist', 'document', 'table'] }, { label: 'Материалы', items: ['image', 'link', 'file'] },
+        { label: 'Организация', items: ['column', 'board'] }, { label: 'Цвет', items: ['palette'] }] satisfies { label: string; items: Kind[] }[]).map(group =>
+        <div className="create-group" key={group.label}>
+          <span>{group.label}</span>
+          {group.items.map(kind => {
+            const Icon = kindIcons[kind]
+            return <button key={kind} className="create-option" onClick={() => create(kind)}><Icon size={17} />{kinds[kind]}</button>
+          })}
+        </div>)}
     </div>
+    {!menu && artControls}
     <MorphToolbar tools={[
       { label: 'Выделение', shortcut: 'V', pressed: tool === 'select' && !temporaryPan, icon: <MousePointer2 size={18} />, action: () => chooseTool('select') },
       { label: 'Перемещение полотна', shortcut: 'H', pressed: tool === 'pan' || temporaryPan, icon: <Hand size={18} />, action: () => chooseTool('pan') },
       { label: 'Добавить карточку', primary: true, divider: true, expanded: menu, controls: 'canvas-add-menu', buttonRef: trigger, icon: <><Plus size={19} /><ChevronDown size={12} /></>, action: () => setMenu(!menu) },
-      { label: 'Связать карточки', shortcut: 'C', divider: true, pressed: tool === 'connect', icon: <Link2 size={19} />, action: () => chooseTool('connect') },
+      { label: 'Рисование', shortcut: 'B', divider: true, pressed: tool === 'draw', icon: <Pencil size={18} />, action: () => chooseTool('draw') },
+      { label: 'Фигуры', shortcut: 'R', pressed: tool === 'shape', icon: <Shapes size={18} />, action: () => chooseTool('shape') },
+      { label: 'Линии и стрелки', shortcut: 'L', pressed: tool === 'line', icon: <MoveUpRight size={18} />, action: () => chooseTool('line') },
+      { label: 'Нарисовать секцию', shortcut: 'S', pressed: tool === 'section', icon: <ScanLine size={18} />, action: () => chooseTool('section') },
+      { label: 'Связать карточки', shortcut: 'C', pressed: tool === 'connect', icon: <Link2 size={19} />, action: () => chooseTool('connect') },
       { label: 'Отменить', shortcut: 'Ctrl+Z', divider: true, disabled: !canUndo, icon: <Undo2 size={18} />, action: undo },
       { label: 'Повторить', shortcut: 'Ctrl+Shift+Z', disabled: !canRedo, icon: <Redo2 size={18} />, action: redo },
     ]} />
