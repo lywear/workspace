@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Archive, Boxes, ChevronLeft, ChevronRight, CircleCheck, CircleAlert, Clapperboard, Ellipsis, FolderKanban, GraduationCap, House, Inbox, Layers3, LoaderCircle, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { Archive, Boxes, ChevronRight, CircleCheck, CircleAlert, Clapperboard, Ellipsis, FolderKanban, GraduationCap, House, Inbox, LoaderCircle, Pencil, Plus, Trash2, X } from 'lucide-react'
 import Canvas from './Canvas'
 import { BoardPreview } from './BoardPreview'
-import { useSidebarMotion } from './sidebarMotion'
+import { FloatingSidebar } from './FloatingSidebar'
 import { colors, uid, type Board, type Camera } from './model'
 import { loadWorkspace, saveWorkspace } from './storage'
 
@@ -21,17 +21,17 @@ export default function App() {
   const [boards, setBoards] = useState<Board[]>([])
   const [active, setActive] = useState('')
   const [loaded, setLoaded] = useState(false)
-  const [collapsed, setCollapsed] = useState(() => matchMedia('(max-width: 530px)').matches)
   const [saveState, setSaveState] = useState<'saving' | 'saved' | 'error'>('saving')
   const [retry, setRetry] = useState(0)
-  const [boardMenu, setBoardMenu] = useState(false)
+  const [boardMenu, setBoardMenu] = useState<'sidebar' | 'topbar' | false>(false)
   const [dialog, setDialog] = useState<BoardDialog>()
+  const sidebarMenuTrigger = useRef<HTMLButtonElement>(null)
+  const firstBoardAction = useRef<HTMLButtonElement>(null)
   const histories = useRef(new Map<string, History>())
   const lastSaved = useRef(0)
   const board = boards.find(item => item.id === active)
   const history = histories.current.get(active)
   const section = sections.find(item => item.id === active)
-  const sidebar = useSidebarMotion(collapsed, board ? 'sandbox' : active)
 
   useEffect(() => {
     if (loaded) return
@@ -57,8 +57,16 @@ export default function App() {
   }, [boards, active, loaded, retry])
 
   useEffect(() => {
-    if (!boardMenu) return
-    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setBoardMenu(false) }
+    if (!boardMenu) {
+      sidebarMenuTrigger.current = null
+      return
+    }
+    if (boardMenu === 'sidebar' && sidebarMenuTrigger.current) firstBoardAction.current?.focus()
+    const close = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      setBoardMenu(false)
+      sidebarMenuTrigger.current?.focus()
+    }
     window.addEventListener('keydown', close)
     return () => window.removeEventListener('keydown', close)
   }, [boardMenu])
@@ -114,13 +122,8 @@ export default function App() {
     setDialog(undefined)
   }
 
-  return <div className={`shell${collapsed ? ' collapsed' : ''}`}>
-    <aside ref={sidebar} className="sidebar">
-      <button className="brand" onClick={() => navigate('home')} title="Workspace — Главная">
-        <div className="brand-icon"><Layers3 size={20} strokeWidth={2.2} /></div>
-        <span data-sidebar-label>Workspace</span>
-      </button>
-      <div className="sidebar-inner">
+  return <div className="shell">
+    <FloatingSidebar active={board ? 'sandbox' : active} menuOpen={boardMenu === 'sidebar'}>
         <div className="navigation">
           <h2 data-sidebar-label>Пространства</h2>
           <nav aria-label="Пространства">
@@ -139,20 +142,15 @@ export default function App() {
               <button className="board-link" onClick={() => navigate(item.id)} title={item.name} aria-label={item.name} aria-current={active === item.id ? 'page' : undefined}>
                 <FolderKanban size={16} strokeWidth={1.65} /><span data-sidebar-label>{item.name}</span>
               </button>
-              <button className="icon-button board-more" aria-label={`Действия доски «${item.name}»`} title="Действия доски" onClick={() => {
+              <button className="icon-button board-more" aria-label={`Действия доски «${item.name}»`} title="Действия доски" aria-expanded={active === item.id && boardMenu === 'sidebar'} aria-controls="workspace-board-menu" onClick={event => {
+                sidebarMenuTrigger.current = event.detail === 0 ? event.currentTarget : null
                 if (active !== item.id) setActive(item.id)
-                setBoardMenu(active !== item.id || !boardMenu)
+                setBoardMenu(active !== item.id || boardMenu !== 'sidebar' ? 'sidebar' : false)
               }}><Ellipsis size={16} /></button>
             </div>)}
           </nav>
         </div>
-      </div>
-      <footer className="sidebar-footer">
-        <button className="nav-item" onClick={() => setCollapsed(!collapsed)} title={collapsed ? 'Развернуть панель' : 'Свернуть панель'} aria-label={collapsed ? 'Развернуть панель' : 'Свернуть панель'} aria-expanded={!collapsed}>
-          <ChevronLeft className="collapse-chevron" size={17} /><span data-sidebar-label>Свернуть панель</span>
-        </button>
-      </footer>
-    </aside>
+    </FloatingSidebar>
     <main>
       <header className="topbar">
         <div className="breadcrumbs">
@@ -166,11 +164,11 @@ export default function App() {
             {saveState === 'saved' ? <><CircleCheck size={15} /> Сохранено локально</> : saveState === 'saving' ? <><LoaderCircle size={15} /> Сохраняем…</>
               : <button onClick={() => setRetry(value => value + 1)}><CircleAlert size={15} /> {loaded ? 'Повторить сохранение' : 'Повторить загрузку'}</button>}
           </div>}
-          {board && <><span className="topbar-divider" /><button className="icon-button board-settings" aria-label="Меню доски" title="Меню доски" aria-expanded={boardMenu} onClick={() => setBoardMenu(!boardMenu)}><Ellipsis size={20} /></button></>}
+          {board && <><span className="topbar-divider" /><button className="icon-button board-settings" aria-label="Меню доски" title="Меню доски" aria-expanded={Boolean(boardMenu)} onClick={() => setBoardMenu(boardMenu ? false : 'topbar')}><Ellipsis size={20} /></button></>}
           {boardMenu && board && <>
             <button className="dismiss-menu" aria-label="Закрыть меню доски" onClick={() => setBoardMenu(false)} />
-            <div className="popover board-menu">
-              <button onClick={() => { setDialog({ type: 'rename', board }); setBoardMenu(false) }}><Pencil size={16} /> Переименовать</button>
+            <div className="popover board-menu" id="workspace-board-menu">
+              <button ref={firstBoardAction} onClick={() => { setDialog({ type: 'rename', board }); setBoardMenu(false) }}><Pencil size={16} /> Переименовать</button>
               <button className="danger-text" onClick={() => { setDialog({ type: 'delete', board }); setBoardMenu(false) }}><Trash2 size={16} /> Удалить доску</button>
             </div>
           </>}
