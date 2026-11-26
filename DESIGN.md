@@ -21,6 +21,10 @@ Hover opens the panel, and pointer exit gives a 200 ms grace period before closi
 
 The dock groups navigation, card creation, drawing, organization, connections and undo/redo. The add menu opens from its trigger and groups text, materials, organization and color. Notes, stickies, checklists, links and tables start an inline draft. Image and attachment actions open the system file picker.
 
+Tool settings can dock above the toolbar, below the top bar, or vertically below the sidebar. Their grip follows the pointer and previews the destination. The placement springs settle independently from canvas movement. A narrow workspace falls back to the bottom position and retains the user's preferred edge. Opening settings suppresses the toolbar's text hints while preserving its button highlight.
+
+Option menus share Glass Select. The popup follows the trigger and opens toward available space. The selected option has a checkmark, and the shared vertical Morph highlight follows pointer or keyboard focus. Escape closes the list and returns focus to the trigger.
+
 A single selected card has a screen-space action bar. It stays within the visible workspace and releases input during a drag. Notes, sticky notes and checklists support muted color presets. Images and links retain their original surfaces.
 
 ## Organization
@@ -35,7 +39,9 @@ Keep brush, marker, eraser, vector shapes and free lines in the dock. Show relev
 
 Notes start with a plain text field. The formatting action reveals block styles, inline marks and link and color controls within the card. Documents share the same editing controls in a full-size dialog and show a text preview on the board. Save or cancel a document as one drafting session.
 
-Tables use compact cells with inline controls for rows, columns and column widths. Attachments show their original filename, type and size. Images offer a live preview of their crop, rotation and aspect ratio within their card. The source stays available for download on both attachment and image cards.
+Tables use compact cells with inline controls for rows, columns and column widths. Attachments show their original filename, type and size. Audio and video cards have inline playback and seek controls. PDF cards open a dedicated reader with a page field, zoom and an expanded view. The PDF engine and its rendering assets load when the reader opens.
+
+Image editing shows the source underneath a movable crop frame and eight resize handles. Annotation strokes are stored in source coordinates and remain individually editable after a crop or rotation. Original files stay available for download. Link previews use metadata supplied by sites that allow browser requests. The hostname and working link are visible when the metadata is unavailable.
 
 ## Direct interaction
 
@@ -48,3 +54,13 @@ Image drops are placed at the drop point. Clipboard images, URLs and text are pl
 The sidebar width, label cascade and navigation highlight adapt [Sidebar Collapse](https://designbookmark.com/motion-src/sidebar-collapse/index.html). Labels follow the current spring width, and rows and controls keep their anchors throughout a reversal. A single vertical highlight follows pointer or keyboard focus and returns to the active row. It shares the leading and trailing spring pairs of Morph Tooltip with the add menu. The active row keeps its own marker. The toolbar uses one [Morph Tooltip](https://designbookmark.com/motion-src/morph-tooltip/index.html) with independent leading and trailing springs, directional labels and a sprung tail. The add menu and contextual actions use an interruptible spring for opacity and transform.
 
 [DesignBookmark’s shared integrator](https://designbookmark.com/motion-src/shared/motion.js) and the component stiffness and damping values are retained. Motion updates DOM styles directly and stops at rest. With reduced motion, spring targets are applied immediately.
+
+## Productivity
+
+Search is available from the top bar and with Ctrl or Command plus K. Results show the card type, board and a short excerpt. Selecting a card centers it and opens the enclosing column when needed. The shortcuts dialog keeps canvas commands discoverable without intercepting typing.
+
+During object movement, show a thin guide between aligned edges or centers. Hold Alt to move freely, or turn off snapping in the board menu. Multi-selection actions offer alignment and equal spacing. Linked note instances share title and text while retaining their own placement and styling. Saving a board as a template captures a reusable, independent snapshot.
+
+## Data management
+
+The board and selection menus export the visible arrangement as PNG or a single-page PDF. Capture the work in canvas coordinates and omit selection handles and controls. The application settings show local storage usage and provide the panel placement and snapping preferences. Workspace archives include the original media, document content, nested boards, connections, templates, shared note sources and saved cameras. Validate the archive and show its contents before restoring independent copies. Existing boards and preferences remain available. Applying the archive's preferences is optional.

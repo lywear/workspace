@@ -7,7 +7,7 @@ type Tool = {
   divider?: boolean; primary?: boolean; disabled?: boolean; pressed?: boolean; expanded?: boolean
 }
 
-export function MorphToolbar({ tools }: { tools: Tool[] }) {
+export function MorphToolbar({ tools, suppressText = false }: { tools: Tool[]; suppressText?: boolean }) {
   const root = useRef<HTMLDivElement>(null)
   const controller = useRef<{ point: (index: number, pop?: boolean) => void; leave: () => void }>(null)
 
@@ -104,7 +104,7 @@ export function MorphToolbar({ tools }: { tools: Tool[] }) {
     return () => { window.clearTimeout(hideTimer); loop.dispose(); controller.current = null }
   }, [])
 
-  return <div ref={root} className="tools" role="toolbar" aria-label="Инструменты полотна" onPointerLeave={() => controller.current?.leave()}>
+  return <div ref={root} className="tools" data-text-hidden={suppressText || undefined} role="toolbar" aria-label="Инструменты полотна" onPointerLeave={() => controller.current?.leave()}>
     <div className="morph-highlight" aria-hidden="true" />
     {tools.map((tool, index) => <Fragment key={tool.label}>
       {tool.divider && <i aria-hidden="true" />}

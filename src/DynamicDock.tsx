@@ -6,6 +6,7 @@ import { kindIcons } from './icons'
 import { clamp } from './spring'
 import { useSpringSurface } from './springSurface'
 import { MorphToolbar } from './MorphToolbar'
+import { ToolSettingsDock } from './ToolSettingsDock'
 import { useVerticalMorph } from './verticalMorph'
 
 export type Tool = 'select' | 'pan' | 'connect' | 'section' | ArtTool
@@ -55,13 +56,13 @@ export function DynamicDock({ menu, setMenu, create, tool, temporaryPan, chooseT
     trigger.current?.focus({ preventScroll: true })
   }
 
-  return <div className="canvas-controls" ref={dock} data-overlay onKeyDown={handleKey}
+  return <><div className="canvas-controls" ref={dock} data-overlay onKeyDown={handleKey}
     onKeyDownCapture={event => {
       if (!menu && event.target === trigger.current && (event.key === 'Enter' || event.key === ' ')) focusMenu.current = true
     }}>
     <div id="canvas-add-menu" className="create-menu popover spring-surface" ref={panel} aria-hidden={!menu} inert={!menu} aria-label="Тип карточки">
       <div className="menu-highlight" data-morph-marker aria-hidden="true" hidden />
-      {([{ label: 'Записи', items: ['note', 'sticky', 'checklist', 'document', 'table'] }, { label: 'Материалы', items: ['image', 'link', 'file'] },
+      {([{ label: 'Записи', items: ['note', 'sticky', 'checklist', 'document', 'table'] }, { label: 'Материалы', items: ['image', 'video', 'audio', 'pdf', 'link', 'file'] },
         { label: 'Организация', items: ['column', 'board'] }, { label: 'Цвет', items: ['palette'] }] satisfies { label: string; items: Kind[] }[]).map(group =>
         <div className="create-group" key={group.label}>
           <span>{group.label}</span>
@@ -71,8 +72,7 @@ export function DynamicDock({ menu, setMenu, create, tool, temporaryPan, chooseT
           })}
         </div>)}
     </div>
-    {!menu && artControls}
-    <MorphToolbar tools={[
+    <MorphToolbar suppressText={Boolean(artControls) && !menu} tools={[
       { label: 'Выделение', shortcut: 'V', pressed: tool === 'select' && !temporaryPan, icon: <MousePointer2 size={18} />, action: () => chooseTool('select') },
       { label: 'Перемещение полотна', shortcut: 'H', pressed: tool === 'pan' || temporaryPan, icon: <Hand size={18} />, action: () => chooseTool('pan') },
       { label: 'Добавить карточку', primary: true, divider: true, expanded: menu, controls: 'canvas-add-menu', buttonRef: trigger, icon: <><Plus size={19} /><ChevronDown size={12} /></>, action: () => setMenu(!menu) },
@@ -84,5 +84,5 @@ export function DynamicDock({ menu, setMenu, create, tool, temporaryPan, chooseT
       { label: 'Отменить', shortcut: 'Ctrl+Z', divider: true, disabled: !canUndo, icon: <Undo2 size={18} />, action: undo },
       { label: 'Повторить', shortcut: 'Ctrl+Shift+Z', disabled: !canRedo, icon: <Redo2 size={18} />, action: redo },
     ]} />
-  </div>
+  </div>{!menu && artControls && <ToolSettingsDock dock={dock}>{artControls}</ToolSettingsDock>}</>
 }

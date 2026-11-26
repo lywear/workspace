@@ -4,7 +4,8 @@ import { uid, type Card } from './model'
 import { validSwatch } from './PaletteCard'
 import { isContainer } from './organization'
 import { useImage } from './useImage'
-import { CardImage, ImageControls } from './CardMedia'
+import { ImageEditor } from './ImageEditor'
+import { LinkMetadata } from './LinkMetadata'
 import { RichEditor } from './DocumentEditor'
 import { plainRichText } from './richText'
 import { TableCard } from './TableCard'
@@ -42,7 +43,7 @@ export function InlineCardEditor({ card, edit }: {
       callbacks.current.save({
         ...current,
         title: current.title.trim(),
-        h: card.kind === 'image' || card.kind === 'table' ? card.h : Math.max(card.h, node.offsetHeight),
+        h: card.kind === 'image' || card.kind === 'table' ? card.h : Math.max(card.h, node.offsetHeight, current.linkPreview?.image ? 222 : 0),
         tasks: current.tasks?.filter(task => task.text.trim()),
         url: current.url?.trim() || undefined,
         swatches: current.swatches?.filter(validSwatch).map(color => color.trim().toLowerCase()),
@@ -99,16 +100,15 @@ export function InlineCardEditor({ card, edit }: {
       callbacks.current.cancel()
     }}>
     {card.kind === 'image' && <>
-      {preview && <>
-        <CardImage className="inline-image" height={Math.max(64, Math.min(128, card.h - 102))} source={preview} view={draft.imageView} alt="Предпросмотр" />
-        <ImageControls value={draft.imageView} change={imageView => setDraft(current => ({ ...current, imageView }))} />
-      </>}
+      {preview && <ImageEditor key={preview} source={preview} value={draft.imageView} annotations={draft.imageAnnotations}
+        change={imageView => setDraft(current => ({ ...current, imageView }))}
+        changeAnnotations={imageAnnotations => setDraft(current => ({ ...current, imageAnnotations }))} />}
       <input type="file" ref={upload} hidden accept="image/*" aria-label="Заменить изображение" onChange={event => {
         const file = event.currentTarget.files?.[0]
         event.currentTarget.value = ''
         if (!file) return
         setFileError(!file.type.startsWith('image/'))
-        if (file.type.startsWith('image/')) setDraft(current => ({ ...current, image: file, imageView: undefined }))
+        if (file.type.startsWith('image/')) setDraft(current => ({ ...current, image: file, imageView: undefined, imageAnnotations: undefined }))
       }} />
       <button type="button" className="inline-task-add" onClick={() => upload.current?.click()}>
         <ImagePlus size={14} /> Заменить изображение
@@ -122,8 +122,11 @@ export function InlineCardEditor({ card, edit }: {
         addTask((draft.tasks?.length ?? 0) - 1)
       }}
       value={draft.title} onChange={event => setDraft(current => ({ ...current, title: event.target.value }))} />
-    {card.kind === 'link' && <input aria-label="Адрес" inputMode="url" data-editor-field="url" placeholder="https://"
-      value={draft.url ?? ''} onChange={event => setDraft(current => ({ ...current, url: event.target.value }))} />}
+    {card.kind === 'link' && <>
+      <input aria-label="Адрес" inputMode="url" data-editor-field="url" placeholder="https://"
+        value={draft.url ?? ''} onChange={event => setDraft(current => ({ ...current, url: event.target.value, linkPreview: undefined }))} />
+      <LinkMetadata url={draft.url} preview={draft.linkPreview} change={linkPreview => setDraft(current => ({ ...current, linkPreview }))} />
+    </>}
     {card.kind === 'note' && (initialRich.current ? <Suspense fallback={<span role="status">Загружаем форматирование…</span>}>
       <RichEditor value={initialRich.current} autofocus={focusRich} onChange={(richText, body) => setDraft(current => ({ ...current, richText, body }))} />
     </Suspense> : <>

@@ -1,8 +1,8 @@
 import { useRef, type PointerEvent } from 'react'
-import { ArrowUpRight, Check, ChevronDown, ChevronRight, ImagePlus, Lock } from 'lucide-react'
+import { ArrowUpRight, Check, ChevronDown, ChevronRight, Expand, ImagePlus, Link2, Lock } from 'lucide-react'
 import { kinds, safeUrl, type Board, type Card } from './model'
 import { kindIcons } from './icons'
-import { Graphic } from './Artwork'
+import { Graphic } from './ArtworkView'
 import { PaletteCard } from './PaletteCard'
 import { BoardPreview } from './BoardPreview'
 import { AttachmentDownload, AttachmentMeta, CardImage, OriginalDownload } from './CardMedia'
@@ -11,6 +11,7 @@ import { useImage } from './useImage'
 import { InlineCardEditor, type InlineEdit } from './InlineCardEditor'
 import { RichPreview } from './richText'
 import { TableCard } from './TableCard'
+import { MediaPlayer } from './MediaPlayer'
 
 function fieldAt(target: EventTarget) {
   return target instanceof Element
@@ -18,7 +19,7 @@ function fieldAt(target: EventTarget) {
     : undefined
 }
 
-export function CanvasCard({ card, selected, connecting, edit, nested, erasing, childCount, onToggle, onOpen, onPointer, onResize, onEdit, onCheck }: {
+export function CanvasCard({ card, selected, connecting, edit, nested, erasing, childCount, onToggle, onOpen, onPdf, onPointer, onResize, onEdit, onCheck }: {
   card: Card
   selected: boolean
   connecting: boolean
@@ -28,6 +29,7 @@ export function CanvasCard({ card, selected, connecting, edit, nested, erasing, 
   childCount?: number
   onToggle?: () => void
   onOpen?: () => void
+  onPdf?: () => void
   onPointer: (event: PointerEvent) => void
   onResize: (event: PointerEvent) => void
   onEdit: (focus?: InlineEdit['focus']) => void
@@ -37,6 +39,9 @@ export function CanvasCard({ card, selected, connecting, edit, nested, erasing, 
   const Icon = kindIcons[card.kind]
   const source = useImage(card.image)
   const url = safeUrl(card.url)
+  const linkImage = card.kind === 'link' && safeUrl(card.linkPreview?.image)?.href
+  const title = card.title || card.linkPreview?.title || url?.hostname.replace(/^www\./, '') || kinds[card.kind]
+  const body = card.body || card.linkPreview?.description
   return (
     <article className={`card card-${card.kind}${selected ? ' selected' : ''}${connecting ? ' connecting' : ''}${edit ? ' editing' : ''}${erasing ? ' erasing' : ''}`}
       data-card-id={card.id} data-tone={card.tone}
@@ -51,8 +56,9 @@ export function CanvasCard({ card, selected, connecting, edit, nested, erasing, 
         if (edit) return
         if (onOpen) onOpen()
         else onEdit(fieldAt(event.target) ?? lastField.current)
-      }} aria-label={card.title || kinds[card.kind]}>
+      }} aria-label={title}>
       {!card.art && <header className="card-kicker"><Icon size={14} /><span>{isContainer(card) && !edit ? card.title || kinds[card.kind] : kinds[card.kind]}</span>
+        {card.linkedNoteId && <Link2 size={13} aria-label="Связанная заметка" />}
         {card.locked && <Lock size={12} aria-label="Позиция заблокирована" />}
         {isContainer(card) && childCount !== undefined && <small>{childCount}</small>}
         {onToggle && !edit && <button type="button" className="container-toggle" aria-label={card.collapsed ? 'Раскрыть колонку' : 'Свернуть колонку'} aria-expanded={!card.collapsed}
@@ -63,12 +69,14 @@ export function CanvasCard({ card, selected, connecting, edit, nested, erasing, 
         <div className="nested-title"><h2>{nested.name}</h2><span>{nested.cards.length}</span></div>
       </> : card.kind === 'palette' ? <PaletteCard card={card} /> : !isContainer(card) && <>
         {card.kind === 'image' && (source
-          ? <CardImage className="card-media" source={source} view={card.imageView} alt={card.title || 'Изображение на доске'} />
+          ? <CardImage className="card-media" source={source} annotations={card.imageAnnotations} view={card.imageView} alt={card.title || 'Изображение на доске'} />
           : <div className="card-media image-empty"><ImagePlus size={27} /></div>)}
+        {(card.kind === 'video' || card.kind === 'audio') && card.attachment && <MediaPlayer key={card.attachment.name} file={card.attachment} video={card.kind === 'video'} />}
+        {linkImage && <img key={linkImage} className="link-preview-image" src={linkImage} alt="" loading="lazy" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true }} />}
         <div className="card-content">
           {card.kind === 'link' && <div className="link-symbol"><Icon size={19} /></div>}
           <div className="card-copy">
-            {(card.title || card.kind !== 'sticky') && <h2 data-inline-field="title">{card.title || kinds[card.kind]}</h2>}
+            {(card.title || card.kind !== 'sticky') && <h2 data-inline-field="title">{title}</h2>}
             {card.attachment && <AttachmentMeta file={card.attachment} showName={card.title !== card.attachment.name} />}
             {card.kind === 'checklist' ? <div className="checklist">
               {card.tasks?.filter(task => task.text).map(task => <label key={task.id} className={task.done ? 'checked' : ''} onDoubleClick={event => event.stopPropagation()}>
@@ -77,10 +85,11 @@ export function CanvasCard({ card, selected, connecting, edit, nested, erasing, 
                 <span>{task.text}</span>
               </label>)}
               {!card.tasks?.some(task => task.text) && <p className="card-body">Добавьте пункты</p>}
-            </div> : card.table ? <TableCard table={card.table} /> : card.richText ? <RichPreview content={card.richText} /> : card.body ? <p data-inline-field="body" className="card-body">{card.body}</p> : card.kind === 'sticky' && <p className="card-body">Новый стикер</p>}
-            {card.kind === 'link' && url && <span data-inline-field="url" className="link-domain">{url.hostname.replace(/^www\./, '')}</span>}
+            </div> : card.table ? <TableCard table={card.table} /> : card.richText ? <RichPreview content={card.richText} /> : body ? <p data-inline-field="body" className="card-body">{body}</p> : card.kind === 'sticky' && <p className="card-body">Новый стикер</p>}
+            {card.kind === 'link' && url && <span data-inline-field="url" className="link-domain">{card.linkPreview?.site || url.hostname.replace(/^www\./, '')}</span>}
           </div>
           {card.kind === 'link' && url && <a className="link-open" href={url.href} target="_blank" rel="noreferrer" aria-label="Открыть ссылку" onDoubleClick={event => event.stopPropagation()}><ArrowUpRight size={17} /></a>}
+          {onPdf && <button type="button" className="link-open" aria-label="Просмотреть PDF" onDoubleClick={event => event.stopPropagation()} onClick={onPdf}><Expand size={17} /></button>}
           {card.attachment && <AttachmentDownload file={card.attachment} />}
           {card.kind === 'image' && <OriginalDownload source={source} name={card.image instanceof File ? card.image.name : ''} />}
         </div>

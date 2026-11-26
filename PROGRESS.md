@@ -1,3 +1,52 @@
+# Workspace 0.5
+
+## Plan
+
+1. Tool settings, shared selection menus and Windows compatibility.
+2. Local media, image editing and link previews.
+3. Productivity tools.
+4. Export, backup, restore and preferences.
+
+## Stage 1
+
+- Added a shared spring-driven Glass Select for drawing, image and text formatting controls. Dock highlights stay active while settings suppress the text hints.
+- Settings can dock below the sidebar, below the top bar or above the dock. The preference persists locally. Drag previews, keyboard placement, reduced motion and short-window fallback are available.
+- Renamed the React artwork module to `ArtworkView.tsx`, added a case-insensitive path check and a Windows/Linux build workflow, and set the package version to 0.5.0.
+
+TypeScript/Vite build, path check and Chromium scenarios passed. Scenarios covered three placements, persistence through reload and resize, menus facing toward open space, keyboard navigation, sidebar expansion and reduced motion. Windows CI runs on the GitHub workflow.
+
+## Stage 2
+
+- Added local audio and video cards with playback, seek and mute controls and local PDFs with page navigation, zoom and a full-size reader.
+- Added draggable image crop handles, keyboard adjustment and an annotation layer that can be edited or removed by stroke. Crop and rotation preserve the original media and its download link.
+- Link cards use available metadata and an optional preview image. When a site blocks cross-origin access, the card retains its hostname and original URL.
+
+The build and Chromium scenarios passed. Covered native picking, drops, playback and seeking, lazy PDF loading, page navigation and zoom, exact source bytes, crop and rotation, annotation editing, undo/redo, reload, and both outcomes of the metadata request using controlled browser fixtures.
+
+## Stage 3
+
+- Added global search, keyboard navigation and a shortcut reference. Search includes board names, note and document text, table cells, file names and the beginning of text attachments. Choosing a result reveals cards inside collapsed columns.
+- Added alignment, distribution and optional snapping to nearby centers and edges. Alt bypasses snapping during a drag.
+- Linked notes keep one canonical source in IndexedDB. Copy a note as linked from its card menu and paste it on another board. Local history restores shared content without replacing newer edits from another board.
+- Added two starter templates and custom templates that preserve an independent snapshot, including nested boards.
+
+The build and Chromium scenarios passed. Covered cross-board navigation, text attachment and table search, column reveal, guides and snap settings, alignment and distribution, canonical storage for linked copies, undo/redo, reload, and board creation from both template types.
+
+## Stage 4
+
+- Added board and selection export to PNG and single-page PDF. Exports use canvas bounds and retain rendered images, annotations and connections.
+- Added versioned ZIP archives with original asset bytes and SHA-256 integrity checks. Archives include boards, cameras, relationships, shared notes, templates and preferences.
+- The restore dialog validates an archive before it can add copies. A single IndexedDB transaction writes the imported boards and cameras. Conflicting identifiers are remapped so existing content is preserved.
+- Application settings expose tool settings placement, object snapping, local storage usage, download and restore.
+
+Chromium verified PNG dimensions and image pixels, PDF page dimensions, exact asset bytes, malformed archives and version rejection, a corrupted asset with unchanged length, and optional preference restore. A simulated IndexedDB write failure rolled back the import. Existing data and cameras survived a successful restore and reload.
+
+## Final verification
+
+- The production build, case-insensitive path check and Chromium scenarios for all four stages passed. The path check detected a deliberate collision. Re-ran existing canvas, column, nested board, drawing, rich text, document and table scenarios, plus legacy camera migration and reduced motion.
+- With 600 cards and 599 connections, the final local Chromium wheel benchmark recorded 50 of 240 frame intervals over 25 ms in 0.5 and 65 in 0.4. Both builds had p95 between 33.3 and 33.4 ms across four runs.
+- All four stages are implemented. The archive limit is 512 MB of uncompressed data. Search indexes names and supported text content, including the first 256 KB of plain-text attachments. Link preview availability depends on the source site's cross-origin policy.
+
 # Workspace 0.4
 
 ## Plan
