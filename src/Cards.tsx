@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
-import { ArrowUpRight, Check, ImagePlus, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { ArrowUpRight, Check, ImagePlus, Plus, Trash2, X } from 'lucide-react'
 import { kinds, safeUrl, uid, type Card } from './model'
 import { kindIcons } from './icons'
 
@@ -14,14 +14,13 @@ export function useImage(image: Card['image']) {
   return typeof image === 'string' ? image : image ? source : ''
 }
 
-export function CanvasCard({ card, selected, connecting, onPointer, onResize, onEdit, onRemove, onCheck }: {
+export function CanvasCard({ card, selected, connecting, onPointer, onResize, onEdit, onCheck }: {
   card: Card
   selected: boolean
   connecting: boolean
   onPointer: (event: PointerEvent) => void
   onResize: (event: PointerEvent) => void
   onEdit: () => void
-  onRemove: () => void
   onCheck: (id: string) => void
 }) {
   const Icon = kindIcons[card.kind]
@@ -29,13 +28,9 @@ export function CanvasCard({ card, selected, connecting, onPointer, onResize, on
   const url = safeUrl(card.url)
   return (
     <article className={`card card-${card.kind}${selected ? ' selected' : ''}${connecting ? ' connecting' : ''}`}
-      style={{ left: card.x, top: card.y, width: card.w, height: card.h }}
+      data-tone={card.tone} style={{ left: card.x, top: card.y, width: card.w, height: card.h }}
       onPointerDown={onPointer} onDoubleClick={onEdit} aria-label={card.title || kinds[card.kind]}>
       <header className="card-kicker"><Icon size={14} /><span>{kinds[card.kind]}</span></header>
-      {selected && !connecting && <div className="card-actions" onDoubleClick={event => event.stopPropagation()}>
-        <button title="Редактировать карточку" aria-label="Редактировать карточку" onClick={onEdit}><Pencil size={15} /></button>
-        <button title="Удалить карточку" aria-label="Удалить карточку" onClick={onRemove}><Trash2 size={15} /></button>
-      </div>}
       {card.kind === 'image' && (source
         ? <img draggable={false} className="card-media" src={source} alt={card.title || 'Изображение на доске'} />
         : <div className="card-media image-empty"><ImagePlus size={27} /></div>)}

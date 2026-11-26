@@ -24,7 +24,7 @@ export function BoardPreview({ board }: { board: Board }) {
         const to = byId.get(line.to)
         return from && to ? <path key={line.id} d={edgePath(from, to).path} /> : null
       })}
-      {cards.map(card => <g key={card.id} className={card.kind === 'sticky' ? 'preview-sticky' : undefined}>
+      {cards.map(card => <g key={card.id} data-tone={card.tone} className={card.kind === 'sticky' ? 'preview-sticky' : undefined}>
         <rect x={card.x} y={card.y} width={card.w} height={card.h} rx={11} />
         {card.kind === 'image' ? <PreviewImage card={card} /> : <>
           <rect className="preview-title" x={card.x + 16} y={card.y + 24} width={card.w * .49} height={7} rx={3} />

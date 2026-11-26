@@ -1,8 +1,9 @@
-import { Fragment, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { Fragment, useLayoutEffect, useRef, type ReactNode, type Ref } from 'react'
 import { clamp, snap, spring, springLoop } from './spring'
 
 type Tool = {
   label: string; shortcut?: string; icon: ReactNode; action: () => void
+  controls?: string; buttonRef?: Ref<HTMLButtonElement>
   divider?: boolean; primary?: boolean; disabled?: boolean; pressed?: boolean; expanded?: boolean
 }
 
@@ -31,13 +32,16 @@ export function MorphToolbar({ tools }: { tools: Tool[] }) {
     const alpha = spring(0, 420, 24)
     let current = -1
     let hideTimer = 0
+    let minX = -Infinity
+    let maxX = Infinity
     const values = [left, right, leadingHighlight, trailingHighlight, center, alpha, ...pop, ...labels.map(label => label.alpha)]
 
     const loop = springLoop(() => values, () => {
       const a = clamp(alpha.x, 0, 1.15)
       const opacity = clamp(alpha.x, 0, 1)
-      const x = Math.min(left.x, right.x - 30)
-      const width = right.x - x
+      const start = Math.min(left.x, right.x - 30)
+      const width = Math.min(right.x - start, maxX - minX)
+      const x = clamp(start, minX, maxX - width)
       tip.style.width = `${width}px`
       tip.style.opacity = String(opacity)
       tip.style.transform = `translate(${x}px, ${(1 - a) * 6}px) scale(${.72 + .28 * a})`
@@ -60,6 +64,12 @@ export function MorphToolbar({ tools }: { tools: Tool[] }) {
         window.clearTimeout(hideTimer)
         if (index !== current) {
           const button = buttons[index]
+          const rail = bar.getBoundingClientRect()
+          const canvas = bar.closest('.canvas')?.getBoundingClientRect()
+          if (canvas) {
+            minX = canvas.left - rail.left + 6
+            maxX = canvas.right - rail.left - 6
+          }
           const direction = current < 0 ? 0 : Math.sign(index - current)
           const first = alpha.x < .3
           const half = labels[index].node.offsetWidth / 2
@@ -102,8 +112,8 @@ export function MorphToolbar({ tools }: { tools: Tool[] }) {
     <div className="morph-highlight" aria-hidden="true" />
     {tools.map((tool, index) => <Fragment key={tool.label}>
       {tool.divider && <i aria-hidden="true" />}
-      <button type="button" className={`tool-button${tool.primary ? ' add-tool' : ''}${tool.pressed ? ' active-tool' : ''}`}
-        aria-label={tool.label} aria-keyshortcuts={tool.shortcut?.replace('Ctrl', 'Control')} aria-pressed={tool.pressed} aria-expanded={tool.expanded} disabled={tool.disabled}
+      <button ref={tool.buttonRef} type="button" className={`tool-button${tool.primary ? ' add-tool' : ''}${tool.pressed ? ' active-tool' : ''}`}
+        aria-label={tool.label} aria-keyshortcuts={tool.shortcut?.replace('Ctrl', 'Control')} aria-pressed={tool.pressed} aria-expanded={tool.expanded} aria-controls={tool.controls} disabled={tool.disabled}
         onPointerEnter={() => controller.current?.point(index)} onFocus={() => controller.current?.point(index)}
         onBlur={() => controller.current?.leave()} onClick={() => { controller.current?.point(index, true); tool.action() }}>
         <span className="tool-icon">{tool.icon}</span>

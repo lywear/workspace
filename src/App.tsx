@@ -4,7 +4,7 @@ import Canvas from './Canvas'
 import { BoardPreview } from './BoardPreview'
 import { FloatingSidebar } from './FloatingSidebar'
 import { colors, uid, type Board, type Camera } from './model'
-import { loadWorkspace, saveWorkspace } from './storage'
+import { loadWorkspace, saveBoardCamera, saveWorkspace } from './storage'
 
 const sections = [
   { id: 'home', title: 'Главная', icon: House, description: '' },
@@ -23,6 +23,11 @@ export default function App() {
   const [loaded, setLoaded] = useState(false)
   const [saveState, setSaveState] = useState<'saving' | 'saved' | 'error'>('saving')
   const [retry, setRetry] = useState(0)
+  const [cameraError, setCameraError] = useState(false)
+  const cameras = useRef(new Map<string, Camera>())
+  const pendingCameras = useRef(new Map<string, Camera>())
+  const failedCameras = useRef(new Set<string>())
+  const removedBoards = useRef(new Set<string>())
   const [boardMenu, setBoardMenu] = useState<'sidebar' | 'topbar' | false>(false)
   const [dialog, setDialog] = useState<BoardDialog>()
   const sidebarMenuTrigger = useRef<HTMLButtonElement>(null)
@@ -37,6 +42,7 @@ export default function App() {
     if (loaded) return
     setSaveState('saving')
     loadWorkspace().then(workspace => {
+      cameras.current = workspace.cameras
       setBoards(workspace.boards)
       setActive(workspace.active)
       setLoaded(true)
@@ -49,7 +55,9 @@ export default function App() {
     if (!loaded) return
     const version = ++lastSaved.current
     setSaveState('saving')
-    saveWorkspace({ boards, active }).then(() => {
+    const removed = [...removedBoards.current]
+    saveWorkspace({ boards, active }, removed).then(() => {
+      for (const id of removed) removedBoards.current.delete(id)
       if (lastSaved.current === version) setSaveState('saved')
     }).catch(() => {
       if (lastSaved.current === version) setSaveState('error')
@@ -100,8 +108,39 @@ export default function App() {
     setBoards(current => current.map(item => item.id === next.id ? { ...item, cards: next.cards, connections: next.connections, updated: Date.now() } : item))
   }
 
+  function updateCameraError(id: string, failed: boolean) {
+    const errors = failedCameras.current
+    const hadError = errors.size > 0
+    if (failed) errors.add(id)
+    else errors.delete(id)
+    if (hadError !== (errors.size > 0)) setCameraError(errors.size > 0)
+  }
+
+  function persistCamera(id: string, camera: Camera) {
+    pendingCameras.current.set(id, camera)
+    saveBoardCamera(id, camera).then(() => {
+      if (pendingCameras.current.get(id) !== camera) return
+      pendingCameras.current.delete(id)
+      updateCameraError(id, false)
+    }).catch(() => {
+      if (pendingCameras.current.get(id) === camera) updateCameraError(id, true)
+    })
+  }
+
   function storeCamera(id: string, camera: Camera) {
-    setBoards(current => current.map(item => item.id === id ? { ...item, camera } : item))
+    if (removedBoards.current.has(id)) return
+    const previous = cameras.current.get(id)
+    if (previous?.x === camera.x && previous.y === camera.y && previous.scale === camera.scale) return
+    cameras.current.set(id, camera)
+    persistCamera(id, camera)
+  }
+
+  function retrySaving() {
+    if (!loaded || saveState === 'error') setRetry(value => value + 1)
+    for (const id of failedCameras.current) {
+      const camera = pendingCameras.current.get(id)
+      if (camera) persistCamera(id, camera)
+    }
   }
 
   function submitBoard(name: string) {
@@ -116,11 +155,17 @@ export default function App() {
       const id = dialog.board.id
       const remaining = boards.filter(item => item.id !== id)
       histories.current.delete(id)
+      removedBoards.current.add(id)
+      cameras.current.delete(id)
+      pendingCameras.current.delete(id)
+      updateCameraError(id, false)
       setBoards(remaining)
       if (active === id) navigate(remaining[0]?.id ?? 'sandbox')
     }
     setDialog(undefined)
   }
+
+  const status = cameraError ? 'error' : saveState
 
   return <div className="shell">
     <FloatingSidebar active={board ? 'sandbox' : active} menuOpen={boardMenu === 'sidebar'}>
@@ -160,9 +205,9 @@ export default function App() {
           </> : section && <><section.icon size={16} /><span className="breadcrumb-current">{section.title}</span></>}
         </div>
         <div className="topbar-actions">
-          {(loaded || saveState === 'error') && <div className={`save-state save-${saveState}`} aria-live="polite">
-            {saveState === 'saved' ? <><CircleCheck size={15} /> Сохранено локально</> : saveState === 'saving' ? <><LoaderCircle size={15} /> Сохраняем…</>
-              : <button onClick={() => setRetry(value => value + 1)}><CircleAlert size={15} /> {loaded ? 'Повторить сохранение' : 'Повторить загрузку'}</button>}
+          {(loaded || status === 'error') && <div className={`save-state save-${status}`} aria-live="polite">
+            {status === 'saved' ? <><CircleCheck size={15} /> Сохранено локально</> : status === 'saving' ? <><LoaderCircle size={15} /> Сохраняем…</>
+              : <button onClick={retrySaving}><CircleAlert size={15} /> {loaded ? 'Повторить сохранение' : 'Повторить загрузку'}</button>}
           </div>}
           {board && <><span className="topbar-divider" /><button className="icon-button board-settings" aria-label="Меню доски" title="Меню доски" aria-expanded={Boolean(boardMenu)} onClick={() => setBoardMenu(boardMenu ? false : 'topbar')}><Ellipsis size={20} /></button></>}
           {boardMenu && board && <>
@@ -174,7 +219,7 @@ export default function App() {
           </>}
         </div>
       </header>
-      {board ? <Canvas key={board.id} board={board} apply={apply} storeCamera={camera => storeCamera(board.id, camera)}
+      {board ? <Canvas key={board.id} board={board} initialCamera={cameras.current.get(board.id) ?? board.camera} apply={apply} storeCamera={camera => storeCamera(board.id, camera)}
         undo={() => restore('undo')} redo={() => restore('redo')} canUndo={Boolean(history?.past.length)} canRedo={Boolean(history?.future.length)} />
         : active === 'home' ? <Home boards={boards} navigate={navigate} create={() => setDialog({ type: 'create' })} />
           : loaded && <div className="placeholder">

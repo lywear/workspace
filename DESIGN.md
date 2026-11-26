@@ -13,12 +13,18 @@ Workspace is a desktop tool for organising personal boards. Graphite surfaces an
 
 The top bar, navigation panel and tool dock share a translucent graphite tint, a fine light rim and a soft shadow. The top bar spans the window with 14 px side insets. The navigation panel sits below it, with a 58 px icon rail that expands to 232 px. A long board list scrolls inside the panel.
 
-The workspace background continues behind the chrome. A fixed 86 px rail and 58 px header space preserve the canvas interaction rectangle, so opening or pinning the navigation leaves the camera and cards in place. Blur is suspended over a moving camera and while the sidebar changes width. Panning translates the grid layer, and zoom updates its dot spacing.
+The workspace background continues behind the chrome. A fixed 86 px rail and 58 px header space preserve the canvas interaction rectangle, so opening or pinning the navigation leaves the camera and cards in place. The chrome uses a stable translucent tint during camera movement. Panning translates the grid layer, and zoom updates its dot spacing. The home layout reserves space for the expanded sidebar at all times.
 
 Hover opens the panel, and pointer exit gives a 200 ms grace period before closing. Keyboard focus and the navigation button provide access by keyboard and touch. The pin and open board menus keep the panel expanded. Pinning lasts until the page is reloaded.
 
+## Dock and card actions
+
+The dock groups navigation, card creation, connections and undo/redo. The add menu opens from its trigger and offers the five existing card types. Its quick actions open the note and image editors directly.
+
+A single selected card has a screen-space action bar. It stays within the visible workspace and releases input during a drag. Notes, sticky notes and checklists support muted color presets. Images and links retain their original surfaces.
+
 ## Motion
 
-The sidebar width, label cascade and navigation highlight adapt [Sidebar Collapse](https://designbookmark.com/motion-src/sidebar-collapse/index.html). Labels follow the current spring width, and rows and controls keep their anchors throughout a reversal. The toolbar uses one [Morph Tooltip](https://designbookmark.com/motion-src/morph-tooltip/index.html) with independent leading and trailing springs, directional labels and a sprung tail.
+The sidebar width, label cascade and navigation highlight adapt [Sidebar Collapse](https://designbookmark.com/motion-src/sidebar-collapse/index.html). Labels follow the current spring width, and rows and controls keep their anchors throughout a reversal. The toolbar uses one [Morph Tooltip](https://designbookmark.com/motion-src/morph-tooltip/index.html) with independent leading and trailing springs, directional labels and a sprung tail. The add menu and contextual actions use an interruptible spring for opacity and transform.
 
 [DesignBookmark’s shared integrator](https://designbookmark.com/motion-src/shared/motion.js) and the component stiffness and damping values are retained. Motion updates DOM styles directly and stops at rest. With reduced motion, spring targets are applied immediately.
