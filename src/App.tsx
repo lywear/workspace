@@ -174,12 +174,12 @@ export default function App() {
 
   const status = cameraError ? 'error' : saveState
 
-  return <div className="shell">
+  return <div className={board ? 'shell board-open' : 'shell'}>
     <FloatingSidebar active={board ? 'sandbox' : active} menuOpen={boardMenu === 'sidebar'}>
         <div className="navigation">
           <h2 data-sidebar-label>Пространства</h2>
           <nav aria-label="Пространства">
-            <div className="nav-highlight" aria-hidden="true" />
+            <div className="nav-highlight" data-morph-marker aria-hidden="true" />
             {sections.map(({ id, title, icon: Icon }) => <button key={id} title={title} aria-label={title} onClick={() => navigate(id)}
               className={`nav-item${active === id || (id === 'sandbox' && board) ? ' nav-active' : ''}`} aria-current={active === id ? 'page' : undefined}>
               <Icon size={17} strokeWidth={1.7} /><span data-sidebar-label>{title}</span>

@@ -45,7 +45,7 @@ type Props = {
 function zoomAt(previous: Camera, factor: number, point: Point): Camera {
   const scale = Math.max(.12, Math.min(3, previous.scale * factor))
   const ratio = scale / previous.scale
-  return { x: point.x - (point.x - previous.x) * ratio, y: point.y - (point.y - previous.y) * ratio, scale }
+  return { ...previous, x: point.x - (point.x - previous.x) * ratio, y: point.y - (point.y - previous.y) * ratio, scale }
 }
 
 function sameCamera(a: Camera, b: Camera) {
@@ -54,7 +54,10 @@ function sameCamera(a: Camera, b: Camera) {
 
 export default function Canvas({ board, initialCamera, apply, storeCamera, undo, redo, canUndo, canRedo }: Props) {
   const surface = useRef<HTMLDivElement>(null)
-  const cameraRef = useRef<Camera>(initialCamera ?? { x: 0, y: 0, scale: 1 })
+  // The pre-0.4 transform started at the old rail (86, 58).
+  const cameraRef = useRef<Camera>(initialCamera?.viewport === 'full' ? initialCamera : initialCamera
+    ? { ...initialCamera, x: initialCamera.x + 86, y: initialCamera.y + 58, viewport: 'full' }
+    : { x: 0, y: 0, scale: 1, viewport: 'full' })
   const world = useRef<HTMLDivElement>(null)
   const grid = useRef<HTMLDivElement>(null)
   const lastGridSize = useRef(0)
@@ -79,6 +82,9 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
   const pasteRef = useRef<(event: ClipboardEvent) => void>(null)
   const wirePath = useRef<SVGPathElement>(null)
   const wireTarget = useRef<HTMLElement | null>(null)
+  const wireHover = useRef<{ id: string; since: number } | null>(null)
+  const wireTimer = useRef<number | undefined>(undefined)
+  const wirePointer = useRef<{ clientX: number; clientY: number } | null>(null)
   const portLayer = useRef<HTMLDivElement>(null)
   const dragDepth = useRef(0)
   const [menu, setMenu] = useState(false)
@@ -146,7 +152,7 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
     const measure = () => ({ w: node.clientWidth, h: node.clientHeight })
     const { w, h } = measure()
     setSize({ w, h })
-    if (!initialCamera) cameraRef.current = fit(board.cards, w, h)
+    if (!initialCamera) cameraRef.current = { ...fit(board.cards, w, h), viewport: 'full' }
     paintCamera(cameraRef.current)
     const observer = new ResizeObserver(() => {
       const next = measure()
@@ -158,7 +164,7 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
     observer.observe(node)
     const onHide = () => { if (document.visibilityState === 'hidden') flushCamera() }
     document.addEventListener('visibilitychange', onHide)
-    return () => { observer.disconnect(); window.cancelAnimationFrame(movementFrame.current ?? 0); window.cancelAnimationFrame(wheelFrame.current ?? 0); document.removeEventListener('visibilitychange', onHide); flushCamera() }
+    return () => { observer.disconnect(); window.cancelAnimationFrame(movementFrame.current ?? 0); window.cancelAnimationFrame(wheelFrame.current ?? 0); document.removeEventListener('visibilitychange', onHide); window.clearTimeout(wireTimer.current); flushCamera() }
     // Canvas mounts for each board.
   }, [])
 
@@ -219,7 +225,7 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
   }
 
   function goToFit() {
-    updateCamera(fit(board.cards, size.w, size.h))
+    updateCamera({ ...fit(board.cards, size.w, size.h), viewport: 'full' })
   }
 
   useEffect(() => {
@@ -352,7 +358,7 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
     movementFrame.current = undefined
     pendingPointer.current = undefined
     if (active.type === 'wire') {
-      if (!cancelled && didMove.current) {
+      if (!cancelled && (didMove.current || Math.hypot(relative(event).x - active.start.x, relative(event).y - active.start.y) >= 3)) {
         const target = aimWire(active, event)
         if (target) connect(active.from.id, target.id, active.side, target.side)
       }
@@ -385,6 +391,9 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
   }
 
   function clearWire() {
+    window.clearTimeout(wireTimer.current)
+    wireHover.current = null
+    wirePointer.current = null
     wireTarget.current?.removeAttribute('data-connection-target')
     wireTarget.current = null
     wirePath.current?.removeAttribute('d')
@@ -406,9 +415,19 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
       wireTarget.current = target && element ? element : null
       wireTarget.current?.setAttribute('data-connection-target', '')
     }
+    wirePointer.current = event
+    const now = performance.now()
+    if (wireHover.current?.id !== target?.id) {
+      window.clearTimeout(wireTimer.current)
+      wireHover.current = target ? { id: target.id, since: now } : null
+      if (target) wireTimer.current = window.setTimeout(() => {
+        if (gesture.current === active && wirePointer.current) aimWire(active, wirePointer.current)
+      }, 220)
+    }
     const start = portPoint(active.from, active.side)
     const side = target ? closestPort(target, point, start) : undefined
-    const end = target && side ? portPoint(target, side) : point
+    const snapped = target && wireHover.current && now - wireHover.current.since >= 219.5
+    const end = snapped && target && side ? portPoint(target, side) : point
     wirePath.current?.setAttribute('d', portPath(start, end, active.side, side))
     return target && side ? { id: target.id, side } : undefined
   }

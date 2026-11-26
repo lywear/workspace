@@ -5,6 +5,7 @@ import { kindIcons } from './icons'
 import { clamp } from './spring'
 import { useSpringSurface } from './springSurface'
 import { MorphToolbar } from './MorphToolbar'
+import { useVerticalMorph } from './verticalMorph'
 
 type Tool = 'select' | 'pan' | 'connect'
 
@@ -16,6 +17,7 @@ export function DynamicDock({ menu, setMenu, create, tool, temporaryPan, chooseT
   const dock = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const panel = useSpringSurface(menu)
+  useVerticalMorph(panel, '.create-option', '[data-default-option]', menu)
   const focusMenu = useRef(false)
 
   useLayoutEffect(() => {
@@ -56,9 +58,10 @@ export function DynamicDock({ menu, setMenu, create, tool, temporaryPan, chooseT
       if (!menu && event.target === trigger.current && (event.key === 'Enter' || event.key === ' ')) focusMenu.current = true
     }}>
     <div id="canvas-add-menu" className="create-menu popover spring-surface" ref={panel} aria-hidden={!menu} inert={!menu} aria-label="Тип карточки">
+      <div className="menu-highlight" data-morph-marker aria-hidden="true" hidden />
       {(Object.keys(kinds) as Kind[]).map(kind => {
         const Icon = kindIcons[kind]
-        return <button key={kind} onClick={() => create(kind)}><Icon size={17} />{kinds[kind]}</button>
+        return <button key={kind} className="create-option" onClick={() => create(kind)}><Icon size={17} />{kinds[kind]}</button>
       })}
     </div>
     <MorphToolbar tools={[

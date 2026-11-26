@@ -7,7 +7,7 @@ export type Card = {
 }
 export type PortSide = 'top' | 'right' | 'bottom' | 'left'
 export type Connection = { id: string; from: string; to: string; fromSide?: PortSide; toSide?: PortSide }
-export type Camera = { x: number; y: number; scale: number }
+export type Camera = { x: number; y: number; scale: number; viewport?: 'full' }
 export type Board = {
   id: string; name: string; color: string; updated: number
   cards: Card[]; connections: Connection[]; camera?: Camera
