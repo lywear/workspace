@@ -5,9 +5,12 @@ import { kindIcons } from './icons'
 import { Graphic } from './Artwork'
 import { PaletteCard } from './PaletteCard'
 import { BoardPreview } from './BoardPreview'
+import { AttachmentDownload, AttachmentMeta, CardImage, OriginalDownload } from './CardMedia'
 import { isContainer } from './organization'
 import { useImage } from './useImage'
 import { InlineCardEditor, type InlineEdit } from './InlineCardEditor'
+import { RichPreview } from './richText'
+import { TableCard } from './TableCard'
 
 function fieldAt(target: EventTarget) {
   return target instanceof Element
@@ -60,12 +63,13 @@ export function CanvasCard({ card, selected, connecting, edit, nested, erasing, 
         <div className="nested-title"><h2>{nested.name}</h2><span>{nested.cards.length}</span></div>
       </> : card.kind === 'palette' ? <PaletteCard card={card} /> : !isContainer(card) && <>
         {card.kind === 'image' && (source
-          ? <img draggable={false} className="card-media" src={source} alt={card.title || 'Изображение на доске'} />
+          ? <CardImage className="card-media" source={source} view={card.imageView} alt={card.title || 'Изображение на доске'} />
           : <div className="card-media image-empty"><ImagePlus size={27} /></div>)}
         <div className="card-content">
           {card.kind === 'link' && <div className="link-symbol"><Icon size={19} /></div>}
           <div className="card-copy">
             {(card.title || card.kind !== 'sticky') && <h2 data-inline-field="title">{card.title || kinds[card.kind]}</h2>}
+            {card.attachment && <AttachmentMeta file={card.attachment} showName={card.title !== card.attachment.name} />}
             {card.kind === 'checklist' ? <div className="checklist">
               {card.tasks?.filter(task => task.text).map(task => <label key={task.id} className={task.done ? 'checked' : ''} onDoubleClick={event => event.stopPropagation()}>
                 <input type="checkbox" checked={task.done} onChange={() => onCheck(task.id)} />
@@ -73,10 +77,12 @@ export function CanvasCard({ card, selected, connecting, edit, nested, erasing, 
                 <span>{task.text}</span>
               </label>)}
               {!card.tasks?.some(task => task.text) && <p className="card-body">Добавьте пункты</p>}
-            </div> : card.body ? <p data-inline-field="body" className="card-body">{card.body}</p> : card.kind === 'sticky' && <p className="card-body">Новый стикер</p>}
+            </div> : card.table ? <TableCard table={card.table} /> : card.richText ? <RichPreview content={card.richText} /> : card.body ? <p data-inline-field="body" className="card-body">{card.body}</p> : card.kind === 'sticky' && <p className="card-body">Новый стикер</p>}
             {card.kind === 'link' && url && <span data-inline-field="url" className="link-domain">{url.hostname.replace(/^www\./, '')}</span>}
           </div>
           {card.kind === 'link' && url && <a className="link-open" href={url.href} target="_blank" rel="noreferrer" aria-label="Открыть ссылку" onDoubleClick={event => event.stopPropagation()}><ArrowUpRight size={17} /></a>}
+          {card.attachment && <AttachmentDownload file={card.attachment} />}
+          {card.kind === 'image' && <OriginalDownload source={source} name={card.image instanceof File ? card.image.name : ''} />}
         </div>
       </>}
       {selected && !connecting && !edit && !card.locked && card.kind !== 'group' && <button className="resize-handle" aria-label="Изменить размер" title="Изменить размер" onPointerDown={onResize} onDoubleClick={event => event.stopPropagation()} />}

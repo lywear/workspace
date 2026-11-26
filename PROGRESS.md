@@ -32,6 +32,11 @@ Verification: Chromium confirmed column insertion and ordering, resizing, collap
 
 Verification: Chromium confirmed brush, marker opacity, eraser and undo/redo, moving strokes, five shapes, proportional circle resizing, art style undo, dashed arrows, palette editing and copying, and reload. TypeScript/Vite build passed.
 
-## Next
+## Stage 4
 
-Stage 4 begins with file attachments and image transforms, followed by formatted notes, documents and tables.
+- Added optional rich formatting to inline notes and a full-size editor for document cards. The editor loads on demand and stores structured content with a plain-text fallback.
+- Added editable tables with row and column insertion and removal and adjustable column widths.
+- Added attachments from the file picker and drag and drop. File cards show original filename, type and size and download the stored data.
+- Added nondestructive image crop, quarter-turn rotation and aspect-ratio controls. The image card can download the unchanged source.
+
+Verification: Chromium confirmed rich formatting, link and color persistence, document save and cancel, table edits and sizing, file picker and mixed file drops, exact source bytes before and after reload, image crop and rotation, and undo/redo. TypeScript/Vite build passed.

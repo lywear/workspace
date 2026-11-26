@@ -1,9 +1,13 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { ImagePlus, Plus, X } from 'lucide-react'
+import { Suspense, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { ImagePlus, Plus, Type, X } from 'lucide-react'
 import { uid, type Card } from './model'
 import { validSwatch } from './PaletteCard'
 import { isContainer } from './organization'
 import { useImage } from './useImage'
+import { CardImage, ImageControls } from './CardMedia'
+import { RichEditor } from './DocumentEditor'
+import { plainRichText } from './richText'
+import { TableCard } from './TableCard'
 
 export type InlineEdit = {
   focus: 'title' | 'body' | 'tasks' | 'url'
@@ -26,6 +30,8 @@ export function InlineCardEditor({ card, edit }: {
   const [nextTask, setNextTask] = useState('')
   const preview = useImage(draft.image)
   const [fileError, setFileError] = useState(false)
+  const initialRich = useRef(card.richText)
+  const [focusRich, setFocusRich] = useState(Boolean(card.richText && edit.focus === 'body'))
 
   useLayoutEffect(() => {
     const node = form.current!.closest('article')!
@@ -36,7 +42,7 @@ export function InlineCardEditor({ card, edit }: {
       callbacks.current.save({
         ...current,
         title: current.title.trim(),
-        h: Math.max(card.h, node.offsetHeight),
+        h: card.kind === 'image' || card.kind === 'table' ? card.h : Math.max(card.h, node.offsetHeight),
         tasks: current.tasks?.filter(task => task.text.trim()),
         url: current.url?.trim() || undefined,
         swatches: current.swatches?.filter(validSwatch).map(color => color.trim().toLowerCase()),
@@ -59,7 +65,7 @@ export function InlineCardEditor({ card, edit }: {
       document.removeEventListener('pointerdown', outside, true)
       document.removeEventListener('focusin', outside, true)
     }
-  }, [card.h])
+  }, [card.h, card.kind])
 
   useLayoutEffect(() => {
     if (!nextTask) return
@@ -93,13 +99,16 @@ export function InlineCardEditor({ card, edit }: {
       callbacks.current.cancel()
     }}>
     {card.kind === 'image' && <>
-      {preview && <img draggable={false} className="inline-image" style={{ height: Math.max(64, Math.min(128, card.h - 102)) }} src={preview} alt="Предпросмотр" />}
+      {preview && <>
+        <CardImage className="inline-image" height={Math.max(64, Math.min(128, card.h - 102))} source={preview} view={draft.imageView} alt="Предпросмотр" />
+        <ImageControls value={draft.imageView} change={imageView => setDraft(current => ({ ...current, imageView }))} />
+      </>}
       <input type="file" ref={upload} hidden accept="image/*" aria-label="Заменить изображение" onChange={event => {
         const file = event.currentTarget.files?.[0]
         event.currentTarget.value = ''
         if (!file) return
         setFileError(!file.type.startsWith('image/'))
-        if (file.type.startsWith('image/')) setDraft(current => ({ ...current, image: file }))
+        if (file.type.startsWith('image/')) setDraft(current => ({ ...current, image: file, imageView: undefined }))
       }} />
       <button type="button" className="inline-task-add" onClick={() => upload.current?.click()}>
         <ImagePlus size={14} /> Заменить изображение
@@ -115,6 +124,19 @@ export function InlineCardEditor({ card, edit }: {
       value={draft.title} onChange={event => setDraft(current => ({ ...current, title: event.target.value }))} />
     {card.kind === 'link' && <input aria-label="Адрес" inputMode="url" data-editor-field="url" placeholder="https://"
       value={draft.url ?? ''} onChange={event => setDraft(current => ({ ...current, url: event.target.value }))} />}
+    {card.kind === 'note' && (initialRich.current ? <Suspense fallback={<span role="status">Загружаем форматирование…</span>}>
+      <RichEditor value={initialRich.current} autofocus={focusRich} onChange={(richText, body) => setDraft(current => ({ ...current, richText, body }))} />
+    </Suspense> : <>
+      <textarea data-editor-field="body" aria-label="Текст" rows={1} placeholder="Напишите что-нибудь…" value={draft.body}
+        onChange={event => setDraft(current => ({ ...current, body: event.target.value }))} />
+      <button type="button" className="inline-task-add" onClick={() => {
+        const richText = plainRichText(draft.body)
+        initialRich.current = richText
+        setFocusRich(true)
+        setDraft(current => ({ ...current, richText }))
+      }}><Type size={14} /> Форматирование</button>
+    </>)}
+    {draft.table && <TableCard table={draft.table} change={update => setDraft(current => current.table ? { ...current, table: update(current.table) } : current)} />}
     {card.kind === 'palette' && <div className="inline-tasks" aria-label="Цвета палитры">
       {draft.swatches?.map((color, index) => <div className="inline-task palette-editor-row" key={index}>
         <span className="palette-chip" style={{ background: validSwatch(color) ? color : 'transparent' }} />
@@ -144,8 +166,8 @@ export function InlineCardEditor({ card, edit }: {
         }}><X size={14} /></button>
       </div>)}
       <button type="button" className="inline-task-add" onClick={() => addTask((draft.tasks?.length ?? 0) - 1)}><Plus size={14} /> Добавить пункт</button>
-    </div> : !isContainer(card) && card.kind !== 'board' && card.kind !== 'palette' && <textarea data-editor-field="body" aria-label={card.kind === 'note' || card.kind === 'sticky' ? 'Текст' : 'Описание'}
-      rows={1} placeholder={card.kind === 'note' || card.kind === 'sticky' ? 'Напишите что-нибудь…' : 'Описание'}
+    </div> : !isContainer(card) && !['board', 'palette', 'note', 'table'].includes(card.kind) && <textarea data-editor-field="body" aria-label={card.kind === 'sticky' ? 'Текст' : 'Описание'}
+      rows={1} placeholder={card.kind === 'sticky' ? 'Напишите что-нибудь…' : 'Описание'}
       value={draft.body} onChange={event => setDraft(current => ({ ...current, body: event.target.value }))} />}
   </div>
 }

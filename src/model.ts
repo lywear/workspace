@@ -1,11 +1,14 @@
 import type { Artwork } from './artwork'
+import type { JSONContent } from '@tiptap/react'
 
-export type Kind = 'note' | 'sticky' | 'checklist' | 'image' | 'link' | 'column' | 'section' | 'group' | 'board' | 'drawing' | 'shape' | 'line' | 'palette'
+export type Kind = 'note' | 'sticky' | 'checklist' | 'image' | 'link' | 'column' | 'section' | 'group' | 'board' | 'drawing' | 'shape' | 'line' | 'palette' | 'file' | 'document' | 'table'
 export type CardTone = 'sand' | 'sage' | 'slate' | 'rose'
 export type Task = { id: string; text: string; done: boolean }
+export type ImageView = { turn: number; ratio: 'original' | '1:1' | '4:3' | '16:9' | '3:4'; left: number; right: number; top: number; bottom: number }
+export type TableData = { columns: { id: string; width: number }[]; rows: { id: string; cells: Record<string, string> }[] }
 export type Card = {
   id: string; kind: Kind; x: number; y: number; w: number; h: number
-  art?: Artwork; swatches?: string[]
+  art?: Artwork; swatches?: string[]; attachment?: File; imageView?: ImageView; richText?: JSONContent; table?: TableData
   parentId?: string; order?: number; collapsed?: boolean; locked?: boolean; boardId?: string
   title: string; body: string; tone?: CardTone; tasks?: Task[]; image?: Blob | string; url?: string
 }
@@ -20,7 +23,7 @@ export type Board = {
 export const kinds: Record<Kind, string> = {
   note: 'Текстовая заметка', sticky: 'Стикер', checklist: 'Чек-лист', image: 'Изображение', link: 'Ссылка',
   column: 'Колонка', section: 'Секция', group: 'Группа', board: 'Вложенная доска',
-  drawing: 'Рисунок', shape: 'Фигура', line: 'Линия', palette: 'Палитра'
+  drawing: 'Рисунок', shape: 'Фигура', line: 'Линия', palette: 'Палитра', file: 'Файл', document: 'Документ', table: 'Таблица'
 }
 
 export const colors = ['#aa91f0', '#79b2a0', '#d5a485', '#8ca4dd', '#c592ba']
@@ -53,13 +56,17 @@ export function newCard(kind: Kind, x: number, y: number): Card {
   const sizes: Record<Kind, [number, number]> = {
     note: [292, 208], sticky: [234, 192], checklist: [288, 196], image: [290, 268], link: [282, 135],
     column: [320, 82], section: [480, 300], group: [240, 170], board: [272, 215],
-    drawing: [150, 100], shape: [160, 128], line: [220, 28], palette: [260, 180],
+    drawing: [150, 100], shape: [160, 128], line: [220, 28], palette: [260, 180], file: [292, 133], document: [312, 196], table: [358, 220],
   }
   const [w, h] = sizes[kind]
   return {
     id: uid(), kind, x: x - w / 2, y: y - h / 2, w, h, title: '', body: '',
     ...(kind === 'palette' ? { swatches: ['#dedede', '#818181', '#353535'] } : {}),
     ...(kind === 'checklist' ? { tasks: [{ id: uid(), text: '', done: false }] } : {}),
+    ...(kind === 'table' ? { table: {
+      columns: Array.from({ length: 3 }, () => ({ id: uid(), width: 96 })),
+      rows: Array.from({ length: 3 }, () => ({ id: uid(), cells: {} })),
+    } } : {}),
   }
 }
 

@@ -10,6 +10,7 @@ import { CardActions } from './CardActions'
 import { bounds, closestPort, edgePath, fit, portPath, portPoint } from './geometry'
 import { newCard, safeUrl, uid, type Board, type Camera, type Card, type Kind, type PortSide } from './model'
 import type { InlineEdit } from './InlineCardEditor'
+import { DocumentEditor } from './DocumentEditor'
 
 function mergeCards(cards: Card[], changed: Card[]) {
   const byId = new Map(changed.map(card => [card.id, card]))
@@ -27,10 +28,6 @@ function getEdges(cards: Card[], connections: Board['connections']) {
 
 type Edges = ReturnType<typeof getEdges>
 type Point = { x: number; y: number }
-function acceptsImage(data: DataTransfer) {
-  return [...data.items].some(item => item.kind === 'file' && (!item.type || item.type.startsWith('image/')))
-}
-
 type Wire = { type: 'wire'; start: Point; from: Card; side: PortSide }
 type Session = { card: Card; fresh: boolean; focus: InlineEdit['focus'] }
 const portLabels: Record<PortSide, string> = { top: 'Сверху', right: 'Справа', bottom: 'Снизу', left: 'Слева' }
@@ -90,6 +87,7 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
   const [editor, setEditor] = useState<Session>()
   const saveEditor = useRef<(() => void) | null>(null)
   const imageInput = useRef<HTMLInputElement>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
   const cursor = useRef<Point | undefined>(undefined)
   const copyRef = useRef<(event: ClipboardEvent) => void>(null)
   const pasteRef = useRef<(event: ClipboardEvent) => void>(null)
@@ -193,7 +191,7 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
   useEffect(() => {
     const node = surface.current!
     const scroll = (event: WheelEvent) => {
-      if ((event.target as Element).closest('[data-overlay]')) return
+      if ((event.target as Element).closest('[data-overlay], [data-wheel-local]')) return
       event.preventDefault()
       const previous = cameraRef.current
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? node.clientHeight : 1
@@ -558,22 +556,25 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
     surface.current?.focus({ preventScroll: true })
   }
 
-  function insertImages(files: File[], client?: Point) {
-    const images = files.filter(file => file.type.startsWith('image/'))
-    if (!images.length) return
+  function insertFiles(files: File[], client?: Point, mode: 'auto' | 'image' | 'file' = 'auto') {
     const point = worldPoint(client)
-    insertCards(images.map((file, index) => {
+    const accepted = mode === 'image' ? files.filter(file => file.type.startsWith('image/')) : files
+    insertCards(accepted.map((file, index) => {
       const offset = index * 24 / cameraRef.current.scale
-      return { ...newCard('image', point.x + offset, point.y + offset), image: file, title: file.name }
+      const image = mode !== 'file' && file.type.startsWith('image/')
+      return { ...newCard(image ? 'image' : 'file', point.x + offset, point.y + offset), title: file.name,
+        ...(image ? { image: file } : { attachment: file }) }
     }))
   }
 
-  function dropImages(event: DragEvent) {
+  function dropFiles(event: DragEvent) {
     if (!event.dataTransfer.types.includes('Files')) return
     event.preventDefault()
     dragDepth.current = 0
     surface.current?.removeAttribute('data-file-drop')
-    insertImages([...event.dataTransfer.files], { x: event.clientX, y: event.clientY })
+    const items = [...event.dataTransfer.items].filter(item => item.kind === 'file')
+    const files = [...event.dataTransfer.files].filter((_, i) => !items[i]?.webkitGetAsEntry?.()?.isDirectory)
+    insertFiles(files, { x: event.clientX, y: event.clientY })
   }
 
   pasteRef.current = event => {
@@ -595,7 +596,7 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
     const images = [...data.files].filter(file => file.type.startsWith('image/'))
     if (images.length) {
       event.preventDefault()
-      insertImages(images, cursor.current)
+      insertFiles(images, cursor.current, 'image')
       return
     }
     const text = data.getData('text/plain') || data.getData('text/uri-list').split(/\r?\n/).find(line => line && !line.startsWith('#')) || ''
@@ -637,6 +638,7 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
   function create(kind: Kind) {
     chooseTool('select')
     if (kind === 'image') { imageInput.current?.click(); return }
+    if (kind === 'file') { fileInput.current?.click(); return }
     const point = worldPoint()
     const offset = (board.cards.length % 5) * 16 / cameraRef.current.scale
     const card = newCard(kind, point.x + offset, point.y + offset)
@@ -663,7 +665,8 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
     const changed = previous.title !== card.title || previous.body !== card.body ||
       (previous.url ?? '') !== (card.url ?? '') || previous.image !== card.image ||
       JSON.stringify(previous.tasks ?? []) !== JSON.stringify(card.tasks ?? []) ||
-      JSON.stringify(previous.swatches ?? []) !== JSON.stringify(card.swatches ?? [])
+      JSON.stringify(previous.swatches ?? []) !== JSON.stringify(card.swatches ?? []) ||
+      previous.imageView !== card.imageView || previous.richText !== card.richText || previous.table !== card.table
     if (session.fresh && card.kind === 'board' && !card.title) card.title = 'Новая доска'
     if (session.fresh || changed) {
       apply(current => ({ ...current, cards: session.fresh
@@ -678,6 +681,7 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
   const center = { x: size.w / 2, y: size.h / 2 }
   const selected = selection.length === 1 ? board.cards.find(card => card.id === selection[0]) : undefined
   const actionsAvailable = tool === 'select' && !space && !moving && !preview && !editor && !artDraft && !menu
+  const inline = editor?.card.kind === 'document' ? undefined : editor
 
   function duplicateSelection(ids = selection) {
     if (!ids.length) return
@@ -741,7 +745,7 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
           </g>
         ))}
       </svg>
-      {(editor?.fresh ? [...cards, editor.card] : cards).map(card => <CanvasCard key={card.id} card={card} selected={selection.includes(card.id) || connectFrom === card.id} connecting={tool === 'connect'}
+      {(inline?.fresh ? [...cards, inline.card] : cards).map(card => <CanvasCard key={card.id} card={card} selected={selection.includes(card.id) || connectFrom === card.id} connecting={tool === 'connect'}
         onPointer={event => cardPointer(event, card)}
         onResize={event => {
           if (event.button !== 0) return
@@ -753,10 +757,10 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
         childCount={isContainer(card) ? contents.children.get(card.id)?.length ?? 0 : undefined}
         onToggle={card.kind === 'column' ? () => toggleColumn(card.id) : undefined}
         onOpen={card.boardId && boards.has(card.boardId) && tool === 'select' && !space ? () => openBoard(card.boardId!) : undefined}
-        edit={editor?.card.id === card.id ? {
-          focus: editor.focus, saveRef: saveEditor, save: draft => finishEdit(editor, draft), cancel: () => {
+        edit={inline?.card.id === card.id ? {
+          focus: inline.focus, saveRef: saveEditor, save: draft => finishEdit(inline, draft), cancel: () => {
             setEditor(undefined)
-            if (editor.fresh) setSelection([])
+            if (inline.fresh) setSelection([])
             surface.current?.focus({ preventScroll: true })
           },
         } : undefined}
@@ -765,7 +769,7 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
           if (tool === 'connect') return
           apply(current => ({ ...current, cards: current.cards.map(item => item.id === card.id ? { ...item, tasks: item.tasks?.map(task => task.id === id ? { ...task, done: !task.done } : task) } : item) }))
         }} />)}
-  </>, [edges, edge, tool, space, cards, selection, connectFrom, board, apply, editor, boards, contents, openBoard, erasing, artDraft])
+  </>, [edges, edge, tool, space, cards, selection, connectFrom, board, apply, inline, boards, contents, openBoard, erasing, artDraft])
 
   return <div className={`canvas${tool === 'pan' || space ? ' pan' : ''}${moving ? ' panning' : ''}${tool === 'connect' || tool === 'section' || isArtTool(tool) ? ' linking' : ''}${editor ? ' editing-card' : ''}`}
     ref={surface} tabIndex={0} aria-label="Полотно доски" onPointerDown={canvasPointer}
@@ -774,20 +778,24 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
     onDragEnter={event => {
       if (!event.dataTransfer.types.includes('Files')) return
       event.preventDefault()
-      if (++dragDepth.current === 1 && acceptsImage(event.dataTransfer)) event.currentTarget.setAttribute('data-file-drop', '')
+      if (++dragDepth.current === 1) event.currentTarget.setAttribute('data-file-drop', '')
     }}
     onDragOver={event => {
       if (!event.dataTransfer.types.includes('Files')) return
       event.preventDefault()
-      event.dataTransfer.dropEffect = acceptsImage(event.dataTransfer) ? 'copy' : 'none'
+      event.dataTransfer.dropEffect = 'copy'
     }}
     onDragLeave={event => {
       if (!dragDepth.current) return
       if (--dragDepth.current === 0) event.currentTarget.removeAttribute('data-file-drop')
     }}
-    onDrop={dropImages}>
+    onDrop={dropFiles}>
     <input ref={imageInput} hidden type="file" aria-label="Файл изображения" accept="image/*" multiple onChange={event => {
-      insertImages([...event.currentTarget.files ?? []])
+      insertFiles([...event.currentTarget.files ?? []], undefined, 'image')
+      event.currentTarget.value = ''
+    }} />
+    <input ref={fileInput} hidden type="file" aria-label="Прикрепить файл" multiple onChange={event => {
+      insertFiles([...event.currentTarget.files ?? []], undefined, 'file')
       event.currentTarget.value = ''
     }} />
     <div ref={grid} className="canvas-grid" aria-hidden="true" />
@@ -875,6 +883,12 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
       </div>
     </div>
     <div className="canvas-hint" data-overlay><kbd>Пробел</kbd><span>Перемещение</span><span className="hint-divider" /><kbd>Ctrl + колесо</kbd><span>Масштаб</span></div>
+    {editor?.card.kind === 'document' && <DocumentEditor card={editor.card} save={draft => {
+      finishEdit(editor, draft)
+    }} cancel={() => {
+      setEditor(undefined)
+      if (editor.fresh) setSelection([])
+    }} />}
   </div>
 }
 

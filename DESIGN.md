@@ -19,7 +19,7 @@ Hover opens the panel, and pointer exit gives a 200 ms grace period before closi
 
 ## Dock and card actions
 
-The dock groups navigation, card creation, drawing, organization, connections and undo/redo. The add menu opens from its trigger and groups materials, organization and color. Notes, stickies, checklists and links start an inline draft. The image action opens the system file picker.
+The dock groups navigation, card creation, drawing, organization, connections and undo/redo. The add menu opens from its trigger and groups text, materials, organization and color. Notes, stickies, checklists, links and tables start an inline draft. Image and attachment actions open the system file picker.
 
 A single selected card has a screen-space action bar. It stays within the visible workspace and releases input during a drag. Notes, sticky notes and checklists support muted color presets. Images and links retain their original surfaces.
 
@@ -30,6 +30,12 @@ Columns lay out their members vertically and show the insertion position while a
 ## Creative tools
 
 Keep brush, marker, eraser, vector shapes and free lines in the dock. Show relevant stroke and fill settings above it. Drawings, shapes and free lines use transparent canvas surfaces. The eraser removes complete strokes. Selected objects use the existing actions bar and resize handles. Palette cards show the swatch with its uppercase HEX value and copy the color when pressed.
+
+## Extended content
+
+Notes start with a plain text field. The formatting action reveals block styles, inline marks and link and color controls within the card. Documents share the same editing controls in a full-size dialog and show a text preview on the board. Save or cancel a document as one drafting session.
+
+Tables use compact cells with inline controls for rows, columns and column widths. Attachments show their original filename, type and size. Images offer a live preview of their crop, rotation and aspect ratio within their card. The source stays available for download on both attachment and image cards.
 
 ## Direct interaction
 
