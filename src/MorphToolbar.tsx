@@ -1,15 +1,11 @@
 import { Fragment, useLayoutEffect, useRef, type ReactNode, type Ref } from 'react'
-import { clamp, snap, spring, springLoop } from './spring'
+import { clamp, morphLead as lead, morphTrail as trail, snap, spring, springLoop } from './spring'
 
 type Tool = {
   label: string; shortcut?: string; icon: ReactNode; action: () => void
   controls?: string; buttonRef?: Ref<HTMLButtonElement>
   divider?: boolean; primary?: boolean; disabled?: boolean; pressed?: boolean; expanded?: boolean
 }
-
-// DesignBookmark morph-tooltip/tooltip.js. Each edge keeps its own velocity.
-const lead = { k: 620, c: 36 }
-const trail = { k: 190, c: 19 }
 
 export function MorphToolbar({ tools }: { tools: Tool[] }) {
   const root = useRef<HTMLDivElement>(null)

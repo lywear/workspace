@@ -35,6 +35,8 @@ export default function App() {
   const histories = useRef(new Map<string, History>())
   const lastSaved = useRef(0)
   const board = boards.find(item => item.id === active)
+  const latestBoard = useRef(board)
+  latestBoard.current = board
   const history = histories.current.get(active)
   const section = sections.find(item => item.id === active)
 
@@ -89,13 +91,18 @@ export default function App() {
     } else setActive(destination)
   }
 
-  function apply(next: Board) {
-    if (!board) return
-    const stack = histories.current.get(board.id) ?? { past: [], future: [] }
-    stack.past = [...stack.past.slice(-79), board]
+  function apply(change: (current: Board) => Board) {
+    const current = latestBoard.current
+    if (!current || current.id !== board?.id) return
+    const next = change(current)
+    if (next === current) return
+    const stack = histories.current.get(current.id) ?? { past: [], future: [] }
+    stack.past = [...stack.past.slice(-79), current]
     stack.future = []
-    histories.current.set(board.id, stack)
-    setBoards(current => current.map(item => item.id === next.id ? { ...next, camera: item.camera, updated: Date.now() } : item))
+    histories.current.set(current.id, stack)
+    const saved = { ...next, updated: Date.now() }
+    latestBoard.current = saved
+    setBoards(boards => boards.map(item => item.id === saved.id ? saved : item))
   }
 
   function restore(direction: 'undo' | 'redo') {

@@ -45,3 +45,7 @@ export function springLoop(springs: () => Spring[], render: () => void) {
   preference.addEventListener('change', wake)
   return { wake, reduced: () => preference.matches, dispose() { stop(); preference.removeEventListener('change', wake) } }
 }
+
+// DesignBookmark Morph Tooltip uses these pairs on its leading and trailing edges.
+export const morphLead = { k: 620, c: 36 }
+export const morphTrail = { k: 190, c: 19 }

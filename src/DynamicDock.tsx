@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from 'react'
-import { ChevronDown, Hand, ImagePlus, Link2, MousePointer2, Plus, Redo2, SquarePen, Undo2 } from 'lucide-react'
+import { ChevronDown, Hand, Link2, MousePointer2, Plus, Redo2, Undo2 } from 'lucide-react'
 import { kinds, type Kind } from './model'
 import { kindIcons } from './icons'
 import { clamp } from './spring'
@@ -65,8 +65,6 @@ export function DynamicDock({ menu, setMenu, create, tool, temporaryPan, chooseT
       { label: 'Выделение', shortcut: 'V', pressed: tool === 'select' && !temporaryPan, icon: <MousePointer2 size={18} />, action: () => chooseTool('select') },
       { label: 'Перемещение полотна', shortcut: 'H', pressed: tool === 'pan' || temporaryPan, icon: <Hand size={18} />, action: () => chooseTool('pan') },
       { label: 'Добавить карточку', primary: true, divider: true, expanded: menu, controls: 'canvas-add-menu', buttonRef: trigger, icon: <><Plus size={19} /><ChevronDown size={12} /></>, action: () => setMenu(!menu) },
-      { label: 'Быстрая заметка', icon: <SquarePen size={18} />, action: () => create('note') },
-      { label: 'Добавить изображение', icon: <ImagePlus size={18} />, action: () => create('image') },
       { label: 'Связать карточки', shortcut: 'C', divider: true, pressed: tool === 'connect', icon: <Link2 size={19} />, action: () => chooseTool('connect') },
       { label: 'Отменить', shortcut: 'Ctrl+Z', divider: true, disabled: !canUndo, icon: <Undo2 size={18} />, action: undo },
       { label: 'Повторить', shortcut: 'Ctrl+Shift+Z', disabled: !canRedo, icon: <Redo2 size={18} />, action: redo },

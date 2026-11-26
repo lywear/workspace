@@ -1,6 +1,6 @@
 import { FolderKanban } from 'lucide-react'
 import { bounds, edgePath } from './geometry'
-import { useImage } from './Cards'
+import { useImage } from './useImage'
 import type { Board, Card } from './model'
 
 function PreviewImage({ card }: { card: Card }) {
@@ -22,7 +22,7 @@ export function BoardPreview({ board }: { board: Board }) {
       {board.connections.map(line => {
         const from = byId.get(line.from)
         const to = byId.get(line.to)
-        return from && to ? <path key={line.id} d={edgePath(from, to).path} /> : null
+        return from && to ? <path key={line.id} d={edgePath(from, to, line.fromSide, line.toSide).path} /> : null
       })}
       {cards.map(card => <g key={card.id} data-tone={card.tone} className={card.kind === 'sticky' ? 'preview-sticky' : undefined}>
         <rect x={card.x} y={card.y} width={card.w} height={card.h} rx={11} />

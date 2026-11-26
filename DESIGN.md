@@ -19,12 +19,18 @@ Hover opens the panel, and pointer exit gives a 200 ms grace period before closi
 
 ## Dock and card actions
 
-The dock groups navigation, card creation, connections and undo/redo. The add menu opens from its trigger and offers the five existing card types. Its quick actions open the note and image editors directly.
+The dock groups navigation, card creation, connections and undo/redo. The add menu opens from its trigger and offers the five existing card types. Notes, stickies, checklists and links start an inline draft. The image action opens the system file picker.
 
 A single selected card has a screen-space action bar. It stays within the visible workspace and releases input during a drag. Notes, sticky notes and checklists support muted color presets. Images and links retain their original surfaces.
 
+## Direct interaction
+
+Double-click card content to edit it in place. Fields grow with the draft, and Enter inserts a checklist item. Clicking outside or moving focus outside commits one history entry. Escape discards the draft. Manual resizing is available when editing is closed.
+
+Image drops are placed at the drop point. Clipboard images, URLs and text are placed at the pointer or camera center. Text fields retain the browser’s paste and text undo behavior. Selection ports draw a preview and snap to the destination card. Connections created with the toolbar retain the existing automatic anchors.
+
 ## Motion
 
-The sidebar width, label cascade and navigation highlight adapt [Sidebar Collapse](https://designbookmark.com/motion-src/sidebar-collapse/index.html). Labels follow the current spring width, and rows and controls keep their anchors throughout a reversal. The toolbar uses one [Morph Tooltip](https://designbookmark.com/motion-src/morph-tooltip/index.html) with independent leading and trailing springs, directional labels and a sprung tail. The add menu and contextual actions use an interruptible spring for opacity and transform.
+The sidebar width, label cascade and navigation highlight adapt [Sidebar Collapse](https://designbookmark.com/motion-src/sidebar-collapse/index.html). Labels follow the current spring width, and rows and controls keep their anchors throughout a reversal. A single vertical highlight follows pointer or keyboard focus and returns to the active row. It shares the leading and trailing spring pairs of Morph Tooltip. The active row keeps its own marker. The toolbar uses one [Morph Tooltip](https://designbookmark.com/motion-src/morph-tooltip/index.html) with independent leading and trailing springs, directional labels and a sprung tail. The add menu and contextual actions use an interruptible spring for opacity and transform.
 
 [DesignBookmark’s shared integrator](https://designbookmark.com/motion-src/shared/motion.js) and the component stiffness and damping values are retained. Motion updates DOM styles directly and stops at rest. With reduced motion, spring targets are applied immediately.

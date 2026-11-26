@@ -5,7 +5,8 @@ export type Card = {
   id: string; kind: Kind; x: number; y: number; w: number; h: number
   title: string; body: string; tone?: CardTone; tasks?: Task[]; image?: Blob | string; url?: string
 }
-export type Connection = { id: string; from: string; to: string }
+export type PortSide = 'top' | 'right' | 'bottom' | 'left'
+export type Connection = { id: string; from: string; to: string; fromSide?: PortSide; toSide?: PortSide }
 export type Camera = { x: number; y: number; scale: number }
 export type Board = {
   id: string; name: string; color: string; updated: number

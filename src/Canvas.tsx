@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type RefObject } from 'react'
 import { Maximize, Minus, Plus, ScanLine, X } from 'lucide-react'
-import { CanvasCard, CardEditor } from './Cards'
+import { CanvasCard } from './Cards'
 import { DynamicDock } from './DynamicDock'
 import { CardActions } from './CardActions'
-import { bounds, edgePath, fit } from './geometry'
-import { newCard, uid, type Board, type Camera, type Card, type Kind } from './model'
+import { bounds, closestPort, edgePath, fit, portPath, portPoint } from './geometry'
+import { newCard, safeUrl, uid, type Board, type Camera, type Card, type Kind, type PortSide } from './model'
+import type { InlineEdit } from './InlineCardEditor'
 
 function mergeCards(cards: Card[], changed: Card[]) {
   const byId = new Map(changed.map(card => [card.id, card]))
@@ -16,19 +17,28 @@ function getEdges(cards: Card[], connections: Board['connections']) {
   return connections.flatMap(line => {
     const from = byId.get(line.from)
     const to = byId.get(line.to)
-    return from && to ? [{ id: line.id, label: `Связь: ${from.title} — ${to.title}`, ...edgePath(from, to) }] : []
+    return from && to ? [{ id: line.id, label: `Связь: ${from.title} — ${to.title}`, ...edgePath(from, to, line.fromSide, line.toSide) }] : []
   })
 }
 
 type Edges = ReturnType<typeof getEdges>
 type Point = { x: number; y: number }
+function acceptsImage(data: DataTransfer) {
+  return [...data.items].some(item => item.kind === 'file' && (!item.type || item.type.startsWith('image/')))
+}
+
+type Wire = { type: 'wire'; start: Point; from: Card; side: PortSide }
+type Session = { card: Card; fresh: boolean; focus: InlineEdit['focus'] }
+const portLabels: Record<PortSide, string> = { top: 'Сверху', right: 'Справа', bottom: 'Снизу', left: 'Слева' }
+const ports = Object.keys(portLabels) as PortSide[]
 type Gesture =
+  | Wire
   | { type: 'pan'; start: Point; camera: Camera }
   | { type: 'select'; start: Point }
   | { type: 'move' | 'resize'; start: Point; cards: Card[] }
 
 type Props = {
-  board: Board; initialCamera?: Camera; apply: (board: Board) => void; storeCamera: (camera: Camera) => void
+  board: Board; initialCamera?: Camera; apply: (change: (board: Board) => Board) => void; storeCamera: (camera: Camera) => void
   undo: () => void; redo: () => void; canUndo: boolean; canRedo: boolean
 }
 
@@ -62,7 +72,15 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
   const [selection, setSelection] = useState<string[]>([])
   const [edge, setEdge] = useState('')
   const [connectFrom, setConnectFrom] = useState('')
-  const [editor, setEditor] = useState<{ card: Card; fresh: boolean }>()
+  const [editor, setEditor] = useState<Session>()
+  const saveEditor = useRef<(() => void) | null>(null)
+  const imageInput = useRef<HTMLInputElement>(null)
+  const cursor = useRef<Point | undefined>(undefined)
+  const pasteRef = useRef<(event: ClipboardEvent) => void>(null)
+  const wirePath = useRef<SVGPathElement>(null)
+  const wireTarget = useRef<HTMLElement | null>(null)
+  const portLayer = useRef<HTMLDivElement>(null)
+  const dragDepth = useRef(0)
   const [menu, setMenu] = useState(false)
   const [moving, setMoving] = useState(false)
   const [preview, setPreview] = useState<Card[]>()
@@ -99,6 +117,11 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
       lastGridSize.current = step
     }
     layer.transform = `translate(${offset(value.x)}px, ${offset(value.y)}px)`
+    const layerScale = portLayer.current?.style
+    if (layerScale) {
+      const scale = String(1 / value.scale)
+      if (layerScale.getPropertyValue('--port-scale') !== scale) layerScale.setProperty('--port-scale', scale)
+    }
     const zoom = `${Math.round(value.scale * 100)}%`
     if (zoomReadout.current?.textContent !== zoom) zoomReadout.current!.textContent = zoom
     paintMiniMap.current?.(value)
@@ -187,10 +210,10 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
 
   function remove(ids: string[], edgeId = '') {
     if (!ids.length && !edgeId) return
-    apply({
-      ...board, cards: board.cards.filter(card => !ids.includes(card.id)),
-      connections: board.connections.filter(line => line.id !== edgeId && !ids.includes(line.from) && !ids.includes(line.to)),
-    })
+    apply(current => ({
+      ...current, cards: current.cards.filter(card => !ids.includes(card.id)),
+      connections: current.connections.filter(line => line.id !== edgeId && !ids.includes(line.from) && !ids.includes(line.to)),
+    }))
     setSelection([])
     setEdge('')
   }
@@ -207,6 +230,14 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
       const target = event.target as Element
       if (target.closest('input, textarea, [contenteditable]')) return
       const letter = event.code
+      if (gesture.current?.type === 'wire') {
+        if (letter === 'Escape') {
+          event.preventDefault()
+          gesture.current = undefined
+          clearWire()
+        }
+        return
+      }
       const modifier = event.ctrlKey || event.metaKey
       if (modifier && (letter === 'KeyZ' || letter === 'KeyY')) {
         event.preventDefault()
@@ -268,8 +299,7 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
     if (tool === 'connect') {
       event.preventDefault()
       if (!connectFrom || connectFrom === card.id) { setConnectFrom(card.id); return }
-      const exists = board.connections.some(line => (line.from === connectFrom && line.to === card.id) || (line.to === connectFrom && line.from === card.id))
-      if (!exists) apply({ ...board, connections: [...board.connections, { id: uid(), from: connectFrom, to: card.id }] })
+      connect(connectFrom, card.id)
       setSelection([card.id])
       chooseTool('select')
       return
@@ -282,7 +312,9 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
   }
 
   function move(event: PointerEvent) {
-    if (!gesture.current || !event.isPrimary) return
+    if (!event.isPrimary) return
+    cursor.current = (event.target as Element).closest('[data-overlay]') ? undefined : { x: event.clientX, y: event.clientY }
+    if (!gesture.current) return
     pendingPointer.current = { clientX: event.clientX, clientY: event.clientY }
     if (movementFrame.current !== undefined) return
     movementFrame.current = window.requestAnimationFrame(() => {
@@ -300,7 +332,8 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
     const dy = current.y - active.start.y
     if (!didMove.current && Math.hypot(dx, dy) < 3) return
     didMove.current = true
-    if (active.type === 'pan') updateCamera({ ...active.camera, x: active.camera.x + dx, y: active.camera.y + dy })
+    if (active.type === 'wire') aimWire(active, event)
+    else if (active.type === 'pan') updateCamera({ ...active.camera, x: active.camera.x + dx, y: active.camera.y + dy })
     else if (active.type === 'select') setMarquee({ start: active.start, end: current })
     else {
       const scale = cameraRef.current.scale
@@ -318,7 +351,13 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
     window.cancelAnimationFrame(movementFrame.current ?? 0)
     movementFrame.current = undefined
     pendingPointer.current = undefined
-    if (!cancelled) updateGesture(event)
+    if (active.type === 'wire') {
+      if (!cancelled && didMove.current) {
+        const target = aimWire(active, event)
+        if (target) connect(active.from.id, target.id, active.side, target.side)
+      }
+      clearWire()
+    } else if (!cancelled) updateGesture(event)
     gesture.current = undefined
     if (!cancelled && didMove.current && active.type === 'select') {
       const current = relative(event)
@@ -330,22 +369,131 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
       setSelection(board.cards.filter(card => card.x < right && card.x + card.w > left && card.y < bottom && card.y + card.h > top).map(card => card.id))
     }
     const changed = previewRef.current
-    if (!cancelled && changed) apply({ ...board, cards: mergeCards(board.cards, changed) })
+    if (!cancelled && changed) apply(current => ({ ...current, cards: mergeCards(current.cards, changed) }))
     previewRef.current = undefined
     setPreview(undefined)
     setMarquee(undefined)
     setMoving(false)
   }
 
-  function create(kind: Kind) {
-    const view = cameraRef.current
-    const offset = (board.cards.length % 5) * 16
-    setEditor({ card: newCard(kind, (size.w / 2 + offset - view.x) / view.scale, (size.h / 2 + offset - view.y) / view.scale), fresh: true })
-    chooseTool('select')
+  function connect(from: string, to: string, fromSide?: PortSide, toSide?: PortSide) {
+    apply(current => {
+      const exists = current.connections.some(line => (line.from === from && line.to === to) || (line.to === from && line.from === to))
+      if (from === to || exists) return current
+      return { ...current, connections: [...current.connections, { id: uid(), from, to, fromSide, toSide }] }
+    })
   }
 
-  function edit(card: Card) {
-    if (tool === 'select' && !space) setEditor({ card, fresh: false })
+  function clearWire() {
+    wireTarget.current?.removeAttribute('data-connection-target')
+    wireTarget.current = null
+    wirePath.current?.removeAttribute('d')
+  }
+
+  function worldPoint(client?: Point) {
+    const screen = client ? relative({ clientX: client.x, clientY: client.y }) : { x: size.w / 2, y: size.h / 2 }
+    const view = cameraRef.current
+    return { x: (screen.x - view.x) / view.scale, y: (screen.y - view.y) / view.scale }
+  }
+
+  function aimWire(active: Wire, event: { clientX: number; clientY: number }) {
+    const point = worldPoint({ x: event.clientX, y: event.clientY })
+    const element = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-card-id]')
+    const id = element?.dataset.cardId
+    const target = id && id !== active.from.id ? board.cards.find(card => card.id === id) : undefined
+    if (wireTarget.current !== (target ? element : null)) {
+      wireTarget.current?.removeAttribute('data-connection-target')
+      wireTarget.current = target && element ? element : null
+      wireTarget.current?.setAttribute('data-connection-target', '')
+    }
+    const start = portPoint(active.from, active.side)
+    const side = target ? closestPort(target, point, start) : undefined
+    const end = target && side ? portPoint(target, side) : point
+    wirePath.current?.setAttribute('d', portPath(start, end, active.side, side))
+    return target && side ? { id: target.id, side } : undefined
+  }
+
+  function insertCards(items: Card[]) {
+    if (!items.length) return
+    saveEditor.current?.()
+    apply(current => ({ ...current, cards: [...current.cards, ...items] }))
+    chooseTool('select')
+    setEdge('')
+    setSelection(items.map(card => card.id))
+    surface.current?.focus({ preventScroll: true })
+  }
+
+  function insertImages(files: File[], client?: Point) {
+    const images = files.filter(file => file.type.startsWith('image/'))
+    if (!images.length) return
+    const point = worldPoint(client)
+    insertCards(images.map((file, index) => {
+      const offset = index * 24 / cameraRef.current.scale
+      return { ...newCard('image', point.x + offset, point.y + offset), image: file, title: file.name }
+    }))
+  }
+
+  function dropImages(event: DragEvent) {
+    if (!event.dataTransfer.types.includes('Files')) return
+    event.preventDefault()
+    dragDepth.current = 0
+    surface.current?.removeAttribute('data-file-drop')
+    insertImages([...event.dataTransfer.files], { x: event.clientX, y: event.clientY })
+  }
+
+  pasteRef.current = event => {
+    if (!(event.target instanceof Element) || event.target.closest('input,textarea,[contenteditable],dialog') || !event.clipboardData) return
+    const data = event.clipboardData
+    const images = [...data.files].filter(file => file.type.startsWith('image/'))
+    if (images.length) {
+      event.preventDefault()
+      insertImages(images, cursor.current)
+      return
+    }
+    const text = data.getData('text/plain') || data.getData('text/uri-list').split(/\r?\n/).find(line => line && !line.startsWith('#')) || ''
+    if (!text.trim()) return
+    event.preventDefault()
+    const address = text.trim()
+    const url = /^(?:https?:\/\/|www\.)\S+$/i.test(address) ? safeUrl(address) : undefined
+    const point = worldPoint(cursor.current)
+    insertCards([url
+      ? { ...newCard('link', point.x, point.y), url: url.href, title: url.hostname.replace(/^www\./, '') }
+      : { ...newCard('note', point.x, point.y), body: text }])
+  }
+  useEffect(() => {
+    const paste = (event: ClipboardEvent) => pasteRef.current?.(event)
+    window.addEventListener('paste', paste)
+    return () => window.removeEventListener('paste', paste)
+  }, [])
+
+  function create(kind: Kind) {
+    chooseTool('select')
+    if (kind === 'image') { imageInput.current?.click(); return }
+    const point = worldPoint()
+    const offset = (board.cards.length % 5) * 16 / cameraRef.current.scale
+    const card = newCard(kind, point.x + offset, point.y + offset)
+    setSelection([card.id])
+    setEdge('')
+    setEditor({ card, fresh: true, focus: kind === 'checklist' ? 'tasks' : kind === 'link' ? 'url' : 'body' })
+  }
+
+  function edit(card: Card, focus: InlineEdit['focus'] = 'title') {
+    if (tool !== 'select' || space) return
+    setSelection([card.id])
+    setEditor({ card, fresh: false, focus })
+  }
+
+  function finishEdit(session: Session, card: Card) {
+    const previous = session.card
+    const changed = previous.title !== card.title || previous.body !== card.body ||
+      (previous.url ?? '') !== (card.url ?? '') || previous.image !== card.image ||
+      JSON.stringify(previous.tasks ?? []) !== JSON.stringify(card.tasks ?? [])
+    if (session.fresh || changed) {
+      apply(current => ({ ...current, cards: session.fresh
+        ? [...current.cards, card]
+        : current.cards.map(item => item.id === card.id ? card : item) }))
+    }
+    setEditor(undefined)
   }
 
   const cards = useMemo(() => preview ? mergeCards(board.cards, preview) : board.cards, [board.cards, preview])
@@ -363,7 +511,7 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
       y: card.y + (view.y + (card.y + card.h) * view.scale > size.h - 24 ? -offset : offset),
       tasks: card.tasks?.map(task => ({ ...task, id: uid() })),
     }
-    apply({ ...board, cards: [...board.cards, copy] })
+    apply(current => ({ ...current, cards: [...current.cards, copy] }))
     setSelection([copy.id])
   }
 
@@ -387,32 +535,77 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
           </g>
         ))}
       </svg>
-      {cards.map(card => <CanvasCard key={card.id} card={card} selected={selection.includes(card.id) || connectFrom === card.id} connecting={tool === 'connect'}
+      {(editor?.fresh ? [...cards, editor.card] : cards).map(card => <CanvasCard key={card.id} card={card} selected={selection.includes(card.id) || connectFrom === card.id} connecting={tool === 'connect'}
         onPointer={event => cardPointer(event, card)}
         onResize={event => {
           if (event.button !== 0) return
           event.stopPropagation()
           begin(event, { type: 'resize', start: relative(event), cards: [card] })
         }}
-        onEdit={() => edit(card)}
+        edit={editor?.card.id === card.id ? {
+          focus: editor.focus, saveRef: saveEditor, save: draft => finishEdit(editor, draft), cancel: () => {
+            setEditor(undefined)
+            if (editor.fresh) setSelection([])
+            surface.current?.focus({ preventScroll: true })
+          },
+        } : undefined}
+        onEdit={focus => edit(card, focus)}
         onCheck={id => {
           if (tool === 'connect') return
-          apply({ ...board, cards: board.cards.map(item => item.id === card.id ? { ...item, tasks: item.tasks?.map(task => task.id === id ? { ...task, done: !task.done } : task) } : item) })
+          apply(current => ({ ...current, cards: current.cards.map(item => item.id === card.id ? { ...item, tasks: item.tasks?.map(task => task.id === id ? { ...task, done: !task.done } : task) } : item) }))
         }} />)}
-  </>, [edges, edge, tool, space, cards, selection, connectFrom, board, apply])
+  </>, [edges, edge, tool, space, cards, selection, connectFrom, board, apply, editor])
 
-  return <div className={`canvas${tool === 'pan' || space ? ' pan' : ''}${moving ? ' panning' : ''}${tool === 'connect' ? ' linking' : ''}`}
+  return <div className={`canvas${tool === 'pan' || space ? ' pan' : ''}${moving ? ' panning' : ''}${tool === 'connect' ? ' linking' : ''}${editor ? ' editing-card' : ''}`}
     ref={surface} tabIndex={0} aria-label="Полотно доски" onPointerDown={canvasPointer}
-    onPointerMove={move} onPointerUp={event => finish(event)} onPointerCancel={event => finish(event, true)}>
+    onPointerMove={move} onPointerLeave={() => { cursor.current = undefined }}
+    onPointerUp={event => finish(event)} onPointerCancel={event => finish(event, true)}
+    onDragEnter={event => {
+      if (!event.dataTransfer.types.includes('Files')) return
+      event.preventDefault()
+      if (++dragDepth.current === 1 && acceptsImage(event.dataTransfer)) event.currentTarget.setAttribute('data-file-drop', '')
+    }}
+    onDragOver={event => {
+      if (!event.dataTransfer.types.includes('Files')) return
+      event.preventDefault()
+      event.dataTransfer.dropEffect = acceptsImage(event.dataTransfer) ? 'copy' : 'none'
+    }}
+    onDragLeave={event => {
+      if (!dragDepth.current) return
+      if (--dragDepth.current === 0) event.currentTarget.removeAttribute('data-file-drop')
+    }}
+    onDrop={dropImages}>
+    <input ref={imageInput} hidden type="file" aria-label="Файл изображения" accept="image/*" multiple onChange={event => {
+      insertImages([...event.currentTarget.files ?? []])
+      event.currentTarget.value = ''
+    }} />
     <div ref={grid} className="canvas-grid" aria-hidden="true" />
     <div ref={world} className="world">
       {worldContent}
+      <svg className="connections wire-overlay" aria-hidden="true"><path ref={wirePath} className="wire-preview" /></svg>
+      {selected && actionsAvailable && <div ref={node => {
+        portLayer.current = node
+        node?.style.setProperty('--port-scale', String(1 / cameraRef.current.scale))
+      }} className="connection-ports">
+        {ports.map(side => {
+          const point = portPoint(selected, side)
+          return <button key={side} type="button" tabIndex={-1} className="connection-port" data-port={side}
+            aria-label={`Протянуть связь. ${portLabels[side]}`} title={`Протянуть связь. ${portLabels[side]}`}
+            style={{ left: point.x, top: point.y }} onPointerDown={event => {
+              if (event.button !== 0) return
+              event.stopPropagation()
+              begin(event, { type: 'wire', start: relative(event), from: selected, side })
+            }} onLostPointerCapture={event => {
+              if (gesture.current?.type === 'wire') finish(event, true)
+            }} />
+        })}
+      </div>}
     </div>
     {marquee && <div className="marquee" style={{
       left: Math.min(marquee.start.x, marquee.end.x), top: Math.min(marquee.start.y, marquee.end.y),
       width: Math.abs(marquee.start.x - marquee.end.x), height: Math.abs(marquee.start.y - marquee.end.y),
     }} />}
-    {!board.cards.length && <div className="empty-canvas" data-overlay>
+    {!board.cards.length && !editor && <div className="empty-canvas" data-overlay>
       <ScanLine size={30} /><h2>Доска пока пуста</h2><p>Начните с заметки или добавьте изображение.</p>
       <button onClick={() => create('note')} className="button primary"><Plus size={16} /> Создать заметку</button>
     </div>}
@@ -422,8 +615,8 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
       <button className="icon-button" title="Выйти из режима связи" aria-label="Выйти из режима связи" onClick={() => chooseTool('select')}><X size={15} /></button>
     </div>}
     <CardActions card={selected} cameraRef={cameraRef} paintRef={paintCardActions} size={size} available={actionsAvailable}
-      edit={edit} duplicate={duplicate} remove={id => remove([id])}
-      recolor={(id, tone) => apply({ ...board, cards: board.cards.map(card => card.id === id ? { ...card, tone } : card) })} />
+      edit={card => edit(card)} duplicate={duplicate} remove={id => remove([id])}
+      recolor={(id, tone) => apply(current => ({ ...current, cards: current.cards.map(card => card.id === id ? { ...card, tone } : card) }))} />
     <DynamicDock menu={menu} setMenu={setMenu} create={create} tool={tool} temporaryPan={space} chooseTool={chooseTool}
       undo={undo} redo={redo} canUndo={canUndo} canRedo={canRedo} viewportWidth={size.w} />
     <div className="navigation-controls" data-overlay>
@@ -440,10 +633,6 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
       </div>
     </div>
     <div className="canvas-hint" data-overlay><kbd>Пробел</kbd><span>Перемещение</span><span className="hint-divider" /><kbd>Ctrl + колесо</kbd><span>Масштаб</span></div>
-    {editor && <CardEditor card={editor.card} onClose={() => setEditor(undefined)} onSave={card => {
-      apply({ ...board, cards: editor.fresh ? [...board.cards, card] : board.cards.map(item => item.id === card.id ? card : item) })
-      setSelection([card.id]); setEditor(undefined)
-    }} />}
   </div>
 }
 
