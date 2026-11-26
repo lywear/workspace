@@ -13,6 +13,8 @@ import type { InlineEdit } from './InlineCardEditor'
 import { DocumentEditor } from './DocumentEditor'
 import { fileKind, mediaAccept, type ImportKind, type LocalMedia } from './mediaTypes'
 import { MediaDialog } from './MediaDialog'
+import { detectEmbed, embedHeight, type EmbedMetadata } from './embeds'
+import { EmbedViewer } from './SmartEmbed'
 import { GlassSelect } from './GlassSelect'
 import { WorkspaceDialog } from './ProductivityDialogs'
 import { noteContent, type NoteChange } from './sharedNotes'
@@ -56,6 +58,7 @@ type Gesture =
 type Props = {
   board: Board; boards: Map<string, Board>; openBoard: (id: string) => void; initialCamera?: Camera; apply: (change: (board: Board) => Board, additions?: Board[], note?: NoteChange) => void; storeCamera: (camera: Camera) => void
   snapObjects: boolean; focusRequest?: { cardId: string; revision: number }
+  cacheEmbed: (id: string, url: string | undefined, metadata: EmbedMetadata) => void
   cameraReader: RefObject<(() => Camera) | null>; exportRequested: boolean; exportHandled: () => void
   undo: () => void; redo: () => void; canUndo: boolean; canRedo: boolean
 }
@@ -70,7 +73,7 @@ function sameCamera(a: Camera, b: Camera) {
   return a.x === b.x && a.y === b.y && a.scale === b.scale
 }
 
-export default function Canvas({ board, boards, openBoard, initialCamera, apply, storeCamera, snapObjects, focusRequest, cameraReader, exportRequested, exportHandled, undo, redo, canUndo, canRedo }: Props) {
+export default function Canvas({ board, boards, openBoard, initialCamera, apply, storeCamera, snapObjects, focusRequest, cacheEmbed, cameraReader, exportRequested, exportHandled, undo, redo, canUndo, canRedo }: Props) {
   const surface = useRef<HTMLDivElement>(null)
   // The pre-0.4 transform started at the old rail (86, 58).
   const cameraRef = useRef<Camera>(initialCamera?.viewport === 'full' ? initialCamera : initialCamera
@@ -104,6 +107,7 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
   const mediaInput = useRef<HTMLInputElement>(null)
   const mediaMode = useRef<LocalMedia>('video')
   const [pdf, setPdf] = useState<File>()
+  const [embed, setEmbed] = useState<Card>()
   const [importError, setImportError] = useState('')
   const [copiedNote, setCopiedNote] = useState(false)
   const cursor = useRef<Point | undefined>(undefined)
@@ -668,8 +672,9 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
     const address = text.trim()
     const url = /^(?:https?:\/\/|www\.)\S+$/i.test(address) ? safeUrl(address) : undefined
     const point = worldPoint(cursor.current)
-    insertCards([url
-      ? { ...newCard('link', point.x, point.y), url: url.href, title: url.hostname.replace(/^www\./, '') }
+    const source = detectEmbed(url?.href)
+    insertCards([source ? { ...newCard('embed', point.x, point.y), url: source.original, h: embedHeight(source) }
+      : url ? { ...newCard('link', point.x, point.y), url: url.href, title: url.hostname.replace(/^www\./, '') }
       : { ...newCard('note', point.x, point.y), body: text }])
   }
   copyRef.current = event => {
@@ -727,7 +732,7 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
     if (kind === 'board') card.boardId = uid()
     setSelection([card.id])
     setEdge('')
-    setEditor({ card, fresh: true, focus: kind === 'checklist' ? 'tasks' : kind === 'link' ? 'url' : kind === 'note' || kind === 'sticky' ? 'body' : 'title' })
+    setEditor({ card, fresh: true, focus: kind === 'checklist' ? 'tasks' : (kind === 'link' || kind === 'embed') ? 'url' : kind === 'note' || kind === 'sticky' ? 'body' : 'title' })
   }
 
   function edit(card: Card, focus: InlineEdit['focus'] = 'title') {
@@ -744,7 +749,13 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
 
   function finishEdit(session: Session, card: Card) {
     const previous = session.card
-    const changed = previous.title !== card.title || previous.body !== card.body ||
+    if (card.kind === 'embed') {
+      const source = detectEmbed(card.url)
+      if (!source && !safeUrl(card.url) && session.fresh) { setEditor(undefined); setSelection([]); return }
+      if (!source) card = { ...card, kind: 'link', embedMetadata: undefined }
+      else if (session.fresh || card.url !== previous.url) card = { ...card, url: source.original, h: Math.max(card.h, embedHeight(source)) }
+    }
+    const changed = previous.kind !== card.kind || previous.title !== card.title || previous.body !== card.body ||
       (previous.url ?? '') !== (card.url ?? '') || previous.image !== card.image ||
       JSON.stringify(previous.tasks ?? []) !== JSON.stringify(card.tasks ?? []) ||
       JSON.stringify(previous.swatches ?? []) !== JSON.stringify(card.swatches ?? []) ||
@@ -847,6 +858,7 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
         erasing={erasing?.has(card.id)}
         nested={card.boardId ? boards.get(card.boardId) : undefined}
         childCount={isContainer(card) ? contents.children.get(card.id)?.length ?? 0 : undefined}
+        onEmbed={() => setEmbed(card)} cacheEmbed={metadata => cacheEmbed(card.id, card.url, metadata)}
         onPdf={card.attachment && fileKind(card.attachment) === 'pdf' ? () => setPdf(card.attachment) : undefined}
         onToggle={card.kind === 'column' ? () => toggleColumn(card.id) : undefined}
         onOpen={card.boardId && boards.has(card.boardId) && tool === 'select' && !space ? () => openBoard(card.boardId!) : undefined}
@@ -862,7 +874,7 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
           if (tool === 'connect') return
           apply(current => ({ ...current, cards: current.cards.map(item => item.id === card.id ? { ...item, tasks: item.tasks?.map(task => task.id === id ? { ...task, done: !task.done } : task) } : item) }))
         }} />)}
-  </>, [edges, edge, tool, space, cards, selection, connectFrom, board, apply, inline, boards, contents, openBoard, erasing, artDraft])
+  </>, [edges, edge, tool, space, cards, selection, connectFrom, board, apply, inline, boards, contents, openBoard, erasing, artDraft, cacheEmbed])
 
   return <div className={`canvas${tool === 'pan' || space ? ' pan' : ''}${moving ? ' panning' : ''}${tool === 'connect' || tool === 'section' || isArtTool(tool) ? ' linking' : ''}${editor ? ' editing-card' : ''}`}
     ref={surface} tabIndex={0} aria-label="Полотно доски" onPointerDown={canvasPointer}
@@ -965,6 +977,12 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
       options={card => [
         { title: 'Копировать (Ctrl+C)', action: () => document.execCommand('copy') },
         { title: 'Экспорт объекта', action: () => setExportScope('selection') },
+        ...(card.kind === 'link' && detectEmbed(card.url) ? [{ title: 'Преобразовать во встроенный контент', action: () => {
+          const source = detectEmbed(card.url)!
+          apply(current => ({ ...current, cards: current.cards.map(item => item.id === card.id ? {
+            ...item, kind: 'embed', url: source.original, h: Math.max(item.h, embedHeight(source)),
+          } : item) }))
+        } }] : []),
         ...(card.kind === 'note' ? [{ title: 'Копировать связанную заметку', action: () => {
           copyLinked.current = card
           if (document.execCommand('copy')) { setImportError(''); setCopiedNote(true) }
@@ -1006,6 +1024,7 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
       </div>
     </div>
     <div className="canvas-hint" data-overlay><kbd>Пробел</kbd><span>Перемещение</span><span className="hint-divider" /><kbd>Ctrl + колесо</kbd><span>Масштаб</span></div>
+    {embed && <EmbedViewer card={embed} close={() => setEmbed(undefined)} />}
     {pdf && <Suspense fallback={<MediaDialog title={pdf.name} close={() => setPdf(undefined)}><p className="media-status" role="status">Загружаем просмотр PDF…</p></MediaDialog>}>
       <PdfViewer file={pdf} close={() => setPdf(undefined)} />
     </Suspense>}

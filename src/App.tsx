@@ -13,6 +13,7 @@ import { GlassSelect } from './GlassSelect'
 import { readDockEdge, writeDockEdge } from './ToolSettingsDock'
 import { fromTemplate, saveTemplate, starterTemplates, type BoardTemplate } from './templates'
 import { contentMatches, resolveNotes, stripSharedContent, type NoteChange, type NoteContent, type SharedNotes } from './sharedNotes'
+import type { EmbedMetadata } from './embeds'
 import type { WorkspaceSnapshot } from './workspaceBackup'
 
 const DataSettings = lazy(() => import('./DataSettings'))
@@ -232,6 +233,15 @@ export default function App() {
     writeBoard(saved, current)
   }
 
+  function cacheEmbed(boardId: string, cardId: string, url: string | undefined, metadata: EmbedMetadata) {
+    setBoards(current => {
+      const board = current.find(item => item.id === boardId)
+      const card = board?.cards.find(item => item.id === cardId)
+      if (!board || card?.kind !== 'embed' || card.url !== url || card.embedMetadata) return current
+      return current.map(item => item === board ? { ...board, cards: board.cards.map(entry => entry === card ? { ...entry, embedMetadata: metadata } : entry) } : item)
+    })
+  }
+
   function updateCameraError(id: string, failed: boolean) {
     const errors = failedCameras.current
     const hadError = errors.size > 0
@@ -379,7 +389,7 @@ export default function App() {
         </div>
       </header>
       {board ? <Canvas key={board.id} board={board} boards={byId} openBoard={navigate} initialCamera={cameras.current.get(board.id) ?? board.camera} snapObjects={snapObjects} focusRequest={jump?.boardId === board.id ? jump : undefined} apply={(change, additions, note) => apply(change, additions, undefined, note)} storeCamera={camera => storeCamera(board.id, camera)}
-        cameraReader={readCurrentCamera} exportRequested={board.id === exportBoard} exportHandled={() => setExportBoard('')}
+        cacheEmbed={(id, url, metadata) => cacheEmbed(board.id, id, url, metadata)} cameraReader={readCurrentCamera} exportRequested={board.id === exportBoard} exportHandled={() => setExportBoard('')}
         undo={() => restore('undo')} redo={() => restore('redo')} canUndo={Boolean(history?.past.length)} canRedo={Boolean(history?.future.length)} />
         : active === 'home' ? <Home boards={roots} navigate={navigate} create={() => setDialog({ type: 'create' })} />
           : loaded && <div className="placeholder">

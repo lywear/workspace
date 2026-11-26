@@ -62,7 +62,7 @@ export function DynamicDock({ menu, setMenu, create, tool, temporaryPan, chooseT
     }}>
     <div id="canvas-add-menu" className="create-menu popover spring-surface" ref={panel} aria-hidden={!menu} inert={!menu} aria-label="Тип карточки">
       <div className="menu-highlight" data-morph-marker aria-hidden="true" hidden />
-      {([{ label: 'Записи', items: ['note', 'sticky', 'checklist', 'document', 'table'] }, { label: 'Материалы', items: ['image', 'video', 'audio', 'pdf', 'link', 'file'] },
+      {([{ label: 'Записи', items: ['note', 'sticky', 'checklist', 'document', 'table'] }, { label: 'Материалы', items: ['image', 'video', 'audio', 'pdf', 'link', 'embed', 'file'] },
         { label: 'Организация', items: ['column', 'board'] }, { label: 'Цвет', items: ['palette'] }] satisfies { label: string; items: Kind[] }[]).map(group =>
         <div className="create-group" key={group.label}>
           <span>{group.label}</span>

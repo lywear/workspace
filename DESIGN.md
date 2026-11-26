@@ -43,6 +43,8 @@ Tables use compact cells with inline controls for rows, columns and column width
 
 Image editing shows the source underneath a movable crop frame and eight resize handles. Annotation strokes are stored in source coordinates and remain individually editable after a crop or rotation. Original files stay available for download. Link previews use metadata supplied by sites that allow browser requests. The hostname and working link are visible when the metadata is unavailable.
 
+Recognized internet content has a static preview, provider label, and a permanent link to the original. Only an explicit play or expand action mounts a provider frame. Card headers remain draggable while a player has focus. GitHub cards present the repository description, language and stars when the public API responds. Exports use the static preview.
+
 ## Direct interaction
 
 Double-click card content to edit it in place. Fields grow with the draft, and Enter inserts a checklist item. Clicking outside or moving focus outside commits one history entry. Escape discards the draft. Manual resizing is available when editing is closed.

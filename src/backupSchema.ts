@@ -34,6 +34,8 @@ const card = note.extend({
   })]).optional(), attachment: assetRef.optional(), imageView: imageView.optional(),
   imageAnnotations: z.array(z.object({ id, color: rgba, width: z.number().positive(), points: z.array(point).min(1) })).optional(),
   linkPreview: z.object({ title: text.optional(), description: text.optional(), image: text.optional(), site: text.optional() }).optional(),
+  embedMetadata: z.object({ title: text.optional(), author: text.optional(), description: text.optional(), image: text.optional(),
+    language: text.optional(), stars: z.number().int().nonnegative().optional() }).optional(),
   art: artwork.optional(), swatches: z.array(rgba).optional(),
   tasks: z.array(z.object({ id, text, done: z.boolean() })).optional(),
   table: z.object({ columns: z.array(z.object({ id, width: z.number().positive() })).min(1),

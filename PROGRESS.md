@@ -1,3 +1,19 @@
+# Workspace 0.6
+
+## Plan
+
+1. Recognize links, load official embeds on demand, and include static previews and metadata in existing workflows.
+2. Refine the tools rail, previews, object actions, board navigation and Inbox.
+3. Build Content Studio around structured projects and linked reference boards.
+
+## Stage 1
+
+- Recognize YouTube watch, short and Shorts URLs, Pinterest public pins, Vimeo, Spotify, SoundCloud, Figma, public GitHub repositories and direct image URLs.
+- Added paste, add-menu and conversion paths. Official frames load after an explicit action and can open inline or in a full-size viewer. The original link stays available throughout.
+- Cached public metadata appears in search and archives. Exports capture the static preview and omit the player frame. Converting an existing link preserves its card ID and works with undo/redo.
+
+The production build and Chromium scenarios passed, including lazy loading of official frame URLs, blocked source fallback, conversion, search, PNG export, archive restore and reload. The browser scenarios use controlled provider responses. GitHub, Pinterest, Vimeo metadata and Spotify endpoints also responded to direct network checks. The test environment blocked the YouTube metadata request at its network boundary.
+
 # Workspace 0.5
 
 ## Plan

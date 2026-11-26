@@ -35,10 +35,10 @@ export function SearchDialog({ boards, close, open }: { boards: Board[]; close: 
   }, [boards])
   const items = useMemo(() => boards.flatMap(board => [
     { board, title: board.name, body: '', searchable: fold(board.name) },
-    ...board.cards.filter(card => card.title || card.body || card.attachment || card.table || card.linkPreview?.title).map(card => {
-      const title = card.title || card.attachment?.name || card.linkPreview?.title || ''
+    ...board.cards.filter(card => card.title || card.body || card.attachment || card.table || card.linkPreview?.title || card.url).map(card => {
+      const title = card.title || card.attachment?.name || card.embedMetadata?.title || card.linkPreview?.title || card.url || ''
       const body = [card.body, card.table?.rows.flatMap(row => Object.values(row.cells)).join(' '), card.attachment?.name,
-        card.attachment && files?.get(card.attachment), card.linkPreview?.description].filter(Boolean).join(' · ')
+        card.attachment && files?.get(card.attachment), card.linkPreview?.description, card.embedMetadata?.author, card.embedMetadata?.description, card.embedMetadata?.language, card.url].filter(Boolean).join(' · ')
       return { board, card, title, body, searchable: fold(`${board.name} ${title} ${body}`) }
     }),
   ]), [boards, files])

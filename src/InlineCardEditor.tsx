@@ -122,10 +122,10 @@ export function InlineCardEditor({ card, edit }: {
         addTask((draft.tasks?.length ?? 0) - 1)
       }}
       value={draft.title} onChange={event => setDraft(current => ({ ...current, title: event.target.value }))} />
-    {card.kind === 'link' && <>
+    {(card.kind === 'link' || card.kind === 'embed') && <>
       <input aria-label="Адрес" inputMode="url" data-editor-field="url" placeholder="https://"
-        value={draft.url ?? ''} onChange={event => setDraft(current => ({ ...current, url: event.target.value, linkPreview: undefined }))} />
-      <LinkMetadata url={draft.url} preview={draft.linkPreview} change={linkPreview => setDraft(current => ({ ...current, linkPreview }))} />
+        value={draft.url ?? ''} onChange={event => setDraft(current => ({ ...current, url: event.target.value, linkPreview: undefined, embedMetadata: undefined }))} />
+      {card.kind === 'link' && <LinkMetadata url={draft.url} preview={draft.linkPreview} change={linkPreview => setDraft(current => ({ ...current, linkPreview }))} />}
     </>}
     {card.kind === 'note' && (initialRich.current ? <Suspense fallback={<span role="status">Загружаем форматирование…</span>}>
       <RichEditor value={initialRich.current} autofocus={focusRich} onChange={(richText, body) => setDraft(current => ({ ...current, richText, body }))} />
