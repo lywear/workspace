@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from 'react'
-import { ChevronDown, Hand, Link2, MousePointer2, Plus, Redo2, Undo2 } from 'lucide-react'
+import { ChevronDown, Hand, Link2, MousePointer2, Plus, Redo2, ScanLine, Undo2 } from 'lucide-react'
 import { kinds, type Kind } from './model'
 import { kindIcons } from './icons'
 import { clamp } from './spring'
@@ -7,7 +7,7 @@ import { useSpringSurface } from './springSurface'
 import { MorphToolbar } from './MorphToolbar'
 import { useVerticalMorph } from './verticalMorph'
 
-type Tool = 'select' | 'pan' | 'connect'
+type Tool = 'select' | 'pan' | 'connect' | 'section'
 
 export function DynamicDock({ menu, setMenu, create, tool, temporaryPan, chooseTool, undo, redo, canUndo, canRedo, viewportWidth }: {
   menu: boolean; setMenu: (open: boolean) => void; create: (kind: Kind) => void
@@ -59,15 +59,21 @@ export function DynamicDock({ menu, setMenu, create, tool, temporaryPan, chooseT
     }}>
     <div id="canvas-add-menu" className="create-menu popover spring-surface" ref={panel} aria-hidden={!menu} inert={!menu} aria-label="Тип карточки">
       <div className="menu-highlight" data-morph-marker aria-hidden="true" hidden />
-      {(Object.keys(kinds) as Kind[]).map(kind => {
-        const Icon = kindIcons[kind]
-        return <button key={kind} className="create-option" onClick={() => create(kind)}><Icon size={17} />{kinds[kind]}</button>
-      })}
+      {([{ label: 'Материалы', items: ['note', 'sticky', 'checklist', 'image', 'link'] },
+        { label: 'Организация', items: ['column', 'board'] }] satisfies { label: string; items: Kind[] }[]).map(group =>
+        <div className="create-group" key={group.label}>
+          <span>{group.label}</span>
+          {group.items.map(kind => {
+            const Icon = kindIcons[kind]
+            return <button key={kind} className="create-option" onClick={() => create(kind)}><Icon size={17} />{kinds[kind]}</button>
+          })}
+        </div>)}
     </div>
     <MorphToolbar tools={[
       { label: 'Выделение', shortcut: 'V', pressed: tool === 'select' && !temporaryPan, icon: <MousePointer2 size={18} />, action: () => chooseTool('select') },
       { label: 'Перемещение полотна', shortcut: 'H', pressed: tool === 'pan' || temporaryPan, icon: <Hand size={18} />, action: () => chooseTool('pan') },
       { label: 'Добавить карточку', primary: true, divider: true, expanded: menu, controls: 'canvas-add-menu', buttonRef: trigger, icon: <><Plus size={19} /><ChevronDown size={12} /></>, action: () => setMenu(!menu) },
+      { label: 'Нарисовать секцию', shortcut: 'S', pressed: tool === 'section', icon: <ScanLine size={18} />, action: () => chooseTool('section') },
       { label: 'Связать карточки', shortcut: 'C', divider: true, pressed: tool === 'connect', icon: <Link2 size={19} />, action: () => chooseTool('connect') },
       { label: 'Отменить', shortcut: 'Ctrl+Z', divider: true, disabled: !canUndo, icon: <Undo2 size={18} />, action: undo },
       { label: 'Повторить', shortcut: 'Ctrl+Shift+Z', disabled: !canRedo, icon: <Redo2 size={18} />, action: redo },

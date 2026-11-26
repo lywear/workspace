@@ -172,7 +172,34 @@ main { min-width: 0; display: flex; flex-direction: column; height: 100%; }
 .connections g:has(.edge-hit:hover) .edge-path, .connections g:has(.edge-hit:focus-visible) .edge-path, .active-edge .edge-path { stroke: #b2b2b2; stroke-width: 2.5; }
 .card { position: absolute; display: flex; flex-direction: column; background: #222222; border: 1px solid #363636; border-radius: 12px; padding: 17px; cursor: grab; }
 .card:hover { border-color: #666; }
+.card { z-index: 1; }
+.card-section, .card-group, .card-column,
+.card-section.selected, .card-group.selected, .card-column.selected { z-index: 0; }
+.card-section { background: #29292970; }
+.card.card-section[data-tone] { background: color-mix(in srgb, var(--card-tone) 55%, transparent); }
+.card-group { background: transparent; border-style: dashed; }
+.card-column { padding: 10px 12px; background: #242424d9; }
+:is(.card-column, .card-section, .card-group) .card-kicker { margin-bottom: 6px; font-size: 13px; }
+.card-kicker > span { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.card-kicker small { color: #b4b4b4; font-size: 12px; }
+.container-toggle { display: grid; place-items: center; flex: 0 0 24px; height: 24px; border-radius: 6px; }
+.container-toggle:hover { background: #ffffff1c; }
+.card-board .board-preview { flex: 1; min-height: 0; border-radius: 8px; }
+.card-board .board-preview > svg { min-height: 0; }
+.nested-title { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.nested-title h2 { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; }
+.nested-title span { color: #b7b7b7; font-size: 12px; }
+.column-insertion { position: absolute; height: 2px; border-radius: 2px; background: #eee; pointer-events: none; z-index: 5; }
+.selection-actions { display: flex; padding: 4px; border: 1px solid var(--chrome-edge); border-radius: 12px; background: var(--chrome-motion-glass); }
+.card-actions .object-options { width: 190px; top: calc(100% + 5px); max-height: 235px; overflow-y: auto; }
+.card-actions .object-options.above { top: auto; bottom: calc(100% + 5px); }
+.card-actions .object-options button { display: block; height: auto; padding-inline: 9px; }
+.breadcrumb-parent { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.breadcrumb-parent button { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.breadcrumb-parent button:hover { color: #f9f9f9; }
 .card.selected { border-color: #e1e1e1; outline: 1px solid #e1e1e1; z-index: 2; }
+.card:is(.card-column, .card-section, .card-group).selected { z-index: 0; }
+.card:is(.card-column, .card-section, .card-group).editing { z-index: 3; }
 .card-kicker { color: #b4b4b4; display: flex; align-items: center; gap: 7px; margin-bottom: 14px; font-size: 11px; font-weight: 540; letter-spacing: .01em; white-space: nowrap; overflow: hidden; min-height: 14px; }
 .card-kicker svg { color: #bdbdbd; flex-shrink: 0; }
 .card-content { min-height: 0; min-width: 0; overflow: hidden; }
@@ -304,7 +331,7 @@ main { min-width: 0; display: flex; flex-direction: column; height: 100%; }
 .popover button:hover { background: #343434; }
 .popover button svg { color: var(--accent); }
 .board-menu { top: calc(100% + 8px); right: 0; }
-.create-menu { left: 0; bottom: calc(100% + 8px); width: 198px; }
+.create-menu { max-height: min(390px, calc(100dvh - 115px)); overflow: auto; left: 0; bottom: calc(100% + 8px); width: 198px; }
 
 .button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 8px 12px; border: 1px solid #3c3c3c; background: #272727; color: var(--text); font-size: 13px; font-weight: 550; border-radius: 7px; transition: background .15s; }
 .button:hover { background: #353535; }
@@ -441,6 +468,8 @@ main { min-width: 0; display: flex; flex-direction: column; height: 100%; }
 .zoom { border-radius: 12px; }
 .popover { border-radius: 13px; }
 .create-menu { background: var(--chrome-motion-glass); backdrop-filter: none; }
+.create-group > span { display: block; padding: 5px 9px 1px; color: #b4b4b4; font-size: 11px; }
+.create-group + .create-group { margin-top: 4px; border-top: 1px solid #ffffff15; }
 .create-menu .create-option { position: relative; }
 .create-menu .create-option:hover { background: transparent; }
 .menu-highlight { position: absolute; inset: 0 5px auto; height: 35px; border-radius: 7px; background: #ffffff12; pointer-events: none; }

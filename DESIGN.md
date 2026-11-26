@@ -23,6 +23,10 @@ The dock groups navigation, card creation, connections and undo/redo. The add me
 
 A single selected card has a screen-space action bar. It stays within the visible workspace and releases input during a drag. Notes, sticky notes and checklists support muted color presets. Images and links retain their original surfaces.
 
+## Organization
+
+Columns lay out their members vertically and show the insertion position while a card moves. Sections keep a free arrangement. Groups move together. Container membership is explicit, and removing a container releases its members. Nested board tiles show a preview and open on double-click. Breadcrumbs return to the parent camera. Removing a nested tile releases its board into the board list.
+
 ## Direct interaction
 
 Double-click card content to edit it in place. Fields grow with the draft, and Enter inserts a checklist item. Clicking outside or moving focus outside commits one history entry. Escape discards the draft. Manual resizing is available when editing is closed.

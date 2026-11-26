@@ -1,5 +1,6 @@
 import { FolderKanban } from 'lucide-react'
 import { bounds, edgePath } from './geometry'
+import { visibleCards } from './organization'
 import { useImage } from './useImage'
 import type { Board, Card } from './model'
 
@@ -13,7 +14,7 @@ function PreviewImage({ card }: { card: Card }) {
 }
 
 export function BoardPreview({ board }: { board: Board }) {
-  const cards = board.cards.slice(-24)
+  const cards = visibleCards(board.cards).slice(-24)
   const box = bounds(cards)
   const margin = Math.max(box.w, box.h) * .1
   const byId = new Map(cards.map(card => [card.id, card]))

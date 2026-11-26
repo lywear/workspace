@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { ImagePlus, Plus, X } from 'lucide-react'
 import { uid, type Card } from './model'
+import { isContainer } from './organization'
 import { useImage } from './useImage'
 
 export type InlineEdit = {
@@ -131,7 +132,7 @@ export function InlineCardEditor({ card, edit }: {
         }}><X size={14} /></button>
       </div>)}
       <button type="button" className="inline-task-add" onClick={() => addTask((draft.tasks?.length ?? 0) - 1)}><Plus size={14} /> Добавить пункт</button>
-    </div> : <textarea data-editor-field="body" aria-label={card.kind === 'note' || card.kind === 'sticky' ? 'Текст' : 'Описание'}
+    </div> : !isContainer(card) && card.kind !== 'board' && <textarea data-editor-field="body" aria-label={card.kind === 'note' || card.kind === 'sticky' ? 'Текст' : 'Описание'}
       rows={1} placeholder={card.kind === 'note' || card.kind === 'sticky' ? 'Напишите что-нибудь…' : 'Описание'}
       value={draft.body} onChange={event => setDraft(current => ({ ...current, body: event.target.value }))} />}
   </div>

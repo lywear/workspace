@@ -1,7 +1,9 @@
 import { useRef, type PointerEvent } from 'react'
-import { ArrowUpRight, Check, ImagePlus } from 'lucide-react'
-import { kinds, safeUrl, type Card } from './model'
+import { ArrowUpRight, Check, ChevronDown, ChevronRight, ImagePlus, Lock } from 'lucide-react'
+import { kinds, safeUrl, type Board, type Card } from './model'
 import { kindIcons } from './icons'
+import { BoardPreview } from './BoardPreview'
+import { isContainer } from './organization'
 import { useImage } from './useImage'
 import { InlineCardEditor, type InlineEdit } from './InlineCardEditor'
 
@@ -11,11 +13,15 @@ function fieldAt(target: EventTarget) {
     : undefined
 }
 
-export function CanvasCard({ card, selected, connecting, edit, onPointer, onResize, onEdit, onCheck }: {
+export function CanvasCard({ card, selected, connecting, edit, nested, childCount, onToggle, onOpen, onPointer, onResize, onEdit, onCheck }: {
   card: Card
   selected: boolean
   connecting: boolean
   edit?: InlineEdit
+  nested?: Board
+  childCount?: number
+  onToggle?: () => void
+  onOpen?: () => void
   onPointer: (event: PointerEvent) => void
   onResize: (event: PointerEvent) => void
   onEdit: (focus?: InlineEdit['focus']) => void
@@ -37,10 +43,19 @@ export function CanvasCard({ card, selected, connecting, edit, onPointer, onResi
         }
       }} onDoubleClick={event => {
         if (edit) return
-        onEdit(fieldAt(event.target) ?? lastField.current)
+        if (onOpen) onOpen()
+        else onEdit(fieldAt(event.target) ?? lastField.current)
       }} aria-label={card.title || kinds[card.kind]}>
-      <header className="card-kicker"><Icon size={14} /><span>{kinds[card.kind]}</span></header>
-      {edit ? <InlineCardEditor card={card} edit={edit} /> : <>
+      <header className="card-kicker"><Icon size={14} /><span>{isContainer(card) && !edit ? card.title || kinds[card.kind] : kinds[card.kind]}</span>
+        {card.locked && <Lock size={12} aria-label="Позиция заблокирована" />}
+        {isContainer(card) && childCount !== undefined && <small>{childCount}</small>}
+        {onToggle && !edit && <button type="button" className="container-toggle" aria-label={card.collapsed ? 'Раскрыть колонку' : 'Свернуть колонку'} aria-expanded={!card.collapsed}
+          onDoubleClick={event => event.stopPropagation()} onClick={onToggle}>{card.collapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}</button>}
+      </header>
+      {edit ? <InlineCardEditor card={card} edit={edit} /> : nested ? <>
+        <BoardPreview board={nested} />
+        <div className="nested-title"><h2>{nested.name}</h2><span>{nested.cards.length}</span></div>
+      </> : !isContainer(card) && <>
         {card.kind === 'image' && (source
           ? <img draggable={false} className="card-media" src={source} alt={card.title || 'Изображение на доске'} />
           : <div className="card-media image-empty"><ImagePlus size={27} /></div>)}
@@ -61,7 +76,7 @@ export function CanvasCard({ card, selected, connecting, edit, onPointer, onResi
           {card.kind === 'link' && url && <a className="link-open" href={url.href} target="_blank" rel="noreferrer" aria-label="Открыть ссылку" onDoubleClick={event => event.stopPropagation()}><ArrowUpRight size={17} /></a>}
         </div>
       </>}
-      {selected && !connecting && !edit && <button className="resize-handle" aria-label="Изменить размер" title="Изменить размер" onPointerDown={onResize} onDoubleClick={event => event.stopPropagation()} />}
+      {selected && !connecting && !edit && !card.locked && card.kind !== 'group' && <button className="resize-handle" aria-label="Изменить размер" title="Изменить размер" onPointerDown={onResize} onDoubleClick={event => event.stopPropagation()} />}
     </article>
   )
 }

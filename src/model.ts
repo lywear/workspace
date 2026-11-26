@@ -1,8 +1,9 @@
-export type Kind = 'note' | 'sticky' | 'checklist' | 'image' | 'link'
+export type Kind = 'note' | 'sticky' | 'checklist' | 'image' | 'link' | 'column' | 'section' | 'group' | 'board'
 export type CardTone = 'sand' | 'sage' | 'slate' | 'rose'
 export type Task = { id: string; text: string; done: boolean }
 export type Card = {
   id: string; kind: Kind; x: number; y: number; w: number; h: number
+  parentId?: string; order?: number; collapsed?: boolean; locked?: boolean; boardId?: string
   title: string; body: string; tone?: CardTone; tasks?: Task[]; image?: Blob | string; url?: string
 }
 export type PortSide = 'top' | 'right' | 'bottom' | 'left'
@@ -10,11 +11,12 @@ export type Connection = { id: string; from: string; to: string; fromSide?: Port
 export type Camera = { x: number; y: number; scale: number; viewport?: 'full' }
 export type Board = {
   id: string; name: string; color: string; updated: number
-  cards: Card[]; connections: Connection[]; camera?: Camera
+  cards: Card[]; connections: Connection[]; camera?: Camera; nested?: boolean; nestedModified?: boolean; releasedBoardIds?: string[]
 }
 
 export const kinds: Record<Kind, string> = {
-  note: 'Текстовая заметка', sticky: 'Стикер', checklist: 'Чек-лист', image: 'Изображение', link: 'Ссылка'
+  note: 'Текстовая заметка', sticky: 'Стикер', checklist: 'Чек-лист', image: 'Изображение', link: 'Ссылка',
+  column: 'Колонка', section: 'Секция', group: 'Группа', board: 'Вложенная доска'
 }
 
 export const colors = ['#aa91f0', '#79b2a0', '#d5a485', '#8ca4dd', '#c592ba']
@@ -46,6 +48,7 @@ export const demo: Board = {
 export function newCard(kind: Kind, x: number, y: number): Card {
   const sizes: Record<Kind, [number, number]> = {
     note: [292, 208], sticky: [234, 192], checklist: [288, 196], image: [290, 268], link: [282, 135],
+    column: [320, 82], section: [480, 300], group: [240, 170], board: [272, 215],
   }
   const [w, h] = sizes[kind]
   return {

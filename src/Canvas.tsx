@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type RefObject } from 'react'
-import { Maximize, Minus, Plus, ScanLine, X } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpToLine, Copy, CopyPlus, Group, Lock, Maximize, Minus, Plus, ScanLine, Trash2, X } from 'lucide-react'
 import { CanvasCard } from './Cards'
+import { canGroupSelection, cloneObjects, destination, groupCards, indexCards, isContainer, placeCards, removeCards, rootsOf, visibleCards, withDescendants, type Placement } from './organization'
+import { cloneBoardBranches } from './boardHierarchy'
 import { DynamicDock } from './DynamicDock'
 import { CardActions } from './CardActions'
 import { bounds, closestPort, edgePath, fit, portPath, portPoint } from './geometry'
@@ -30,15 +32,18 @@ function acceptsImage(data: DataTransfer) {
 type Wire = { type: 'wire'; start: Point; from: Card; side: PortSide }
 type Session = { card: Card; fresh: boolean; focus: InlineEdit['focus'] }
 const portLabels: Record<PortSide, string> = { top: 'Сверху', right: 'Справа', bottom: 'Снизу', left: 'Слева' }
+const copyFormat = 'application/x-workspace-cards'
+let clipboard: { token: string; board: Board; boards: Map<string, Board>; ids: string[] } | undefined
 const ports = Object.keys(portLabels) as PortSide[]
 type Gesture =
   | Wire
+  | { type: 'section'; start: Point; origin: Point }
   | { type: 'pan'; start: Point; camera: Camera }
   | { type: 'select'; start: Point }
-  | { type: 'move' | 'resize'; start: Point; cards: Card[] }
+  | { type: 'move' | 'resize'; start: Point; cards: Card[]; roots?: string[] }
 
 type Props = {
-  board: Board; initialCamera?: Camera; apply: (change: (board: Board) => Board) => void; storeCamera: (camera: Camera) => void
+  board: Board; boards: Map<string, Board>; openBoard: (id: string) => void; initialCamera?: Camera; apply: (change: (board: Board) => Board, additions?: Board[]) => void; storeCamera: (camera: Camera) => void
   undo: () => void; redo: () => void; canUndo: boolean; canRedo: boolean
 }
 
@@ -52,7 +57,7 @@ function sameCamera(a: Camera, b: Camera) {
   return a.x === b.x && a.y === b.y && a.scale === b.scale
 }
 
-export default function Canvas({ board, initialCamera, apply, storeCamera, undo, redo, canUndo, canRedo }: Props) {
+export default function Canvas({ board, boards, openBoard, initialCamera, apply, storeCamera, undo, redo, canUndo, canRedo }: Props) {
   const surface = useRef<HTMLDivElement>(null)
   // The pre-0.4 transform started at the old rail (86, 58).
   const cameraRef = useRef<Camera>(initialCamera?.viewport === 'full' ? initialCamera : initialCamera
@@ -70,7 +75,7 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
   const storeRef = useRef(storeCamera)
   storeRef.current = storeCamera
   const pendingCamera = useRef<Camera | undefined>(undefined)
-  const [tool, setTool] = useState<'select' | 'pan' | 'connect'>('select')
+  const [tool, setTool] = useState<'select' | 'pan' | 'connect' | 'section'>('select')
   const [space, setSpace] = useState(false)
   const [selection, setSelection] = useState<string[]>([])
   const [edge, setEdge] = useState('')
@@ -79,6 +84,7 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
   const saveEditor = useRef<(() => void) | null>(null)
   const imageInput = useRef<HTMLInputElement>(null)
   const cursor = useRef<Point | undefined>(undefined)
+  const copyRef = useRef<(event: ClipboardEvent) => void>(null)
   const pasteRef = useRef<(event: ClipboardEvent) => void>(null)
   const wirePath = useRef<SVGPathElement>(null)
   const wireTarget = useRef<HTMLElement | null>(null)
@@ -89,6 +95,8 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
   const dragDepth = useRef(0)
   const [menu, setMenu] = useState(false)
   const [moving, setMoving] = useState(false)
+  const contents = useMemo(() => indexCards(board.cards), [board.cards])
+  const [dropTarget, setDropTarget] = useState<Placement>()
   const [preview, setPreview] = useState<Card[]>()
   const previewRef = useRef<Card[] | undefined>(undefined)
   const movementFrame = useRef<number | undefined>(undefined)
@@ -152,7 +160,7 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
     const measure = () => ({ w: node.clientWidth, h: node.clientHeight })
     const { w, h } = measure()
     setSize({ w, h })
-    if (!initialCamera) cameraRef.current = { ...fit(board.cards, w, h), viewport: 'full' }
+    if (!initialCamera) cameraRef.current = { ...fit(visibleCards(board.cards), w, h), viewport: 'full' }
     paintCamera(cameraRef.current)
     const observer = new ResizeObserver(() => {
       const next = measure()
@@ -216,16 +224,13 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
 
   function remove(ids: string[], edgeId = '') {
     if (!ids.length && !edgeId) return
-    apply(current => ({
-      ...current, cards: current.cards.filter(card => !ids.includes(card.id)),
-      connections: current.connections.filter(line => line.id !== edgeId && !ids.includes(line.from) && !ids.includes(line.to)),
-    }))
+    apply(current => removeCards(current, ids, edgeId))
     setSelection([])
     setEdge('')
   }
 
   function goToFit() {
-    updateCamera({ ...fit(board.cards, size.w, size.h), viewport: 'full' })
+    updateCamera({ ...fit(visibleCards(board.cards), size.w, size.h), viewport: 'full' })
   }
 
   useEffect(() => {
@@ -256,12 +261,20 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
         setSelection([])
         setEdge('')
         chooseTool('select')
+      } else if (modifier && letter === 'KeyG') {
+        event.preventDefault()
+        if (event.shiftKey) ungroup()
+        else group()
+      } else if (modifier && letter === 'KeyD') {
+        event.preventDefault()
+        duplicateSelection()
       } else if (letter === 'Delete' || letter === 'Backspace') {
         event.preventDefault()
         remove(selection, edge)
       } else if (!modifier && !event.altKey) {
         if (letter === 'KeyV') chooseTool('select')
         if (letter === 'KeyH') chooseTool('pan')
+        if (letter === 'KeyS') chooseTool('section')
         if (letter === 'KeyC') chooseTool('connect')
         if (letter === 'Digit0') goToFit()
       }
@@ -294,11 +307,12 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
     } else if (event.button === 0) {
       setSelection([]); setEdge(''); setConnectFrom('')
       if (tool === 'select') begin(event, { type: 'select', start })
+      if (tool === 'section') begin(event, { type: 'section', start, origin: worldPoint({ x: event.clientX, y: event.clientY }) })
     }
   }
 
   function cardPointer(event: PointerEvent, card: Card) {
-    if (event.button !== 0 || space || tool === 'pan') return
+    if (event.button !== 0 || space || tool === 'pan' || tool === 'section') return
     if ((event.target as Element).closest('a,button,input,label') && tool !== 'connect') { event.stopPropagation(); return }
     event.stopPropagation()
     setEdge('')
@@ -310,11 +324,18 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
       chooseTool('select')
       return
     }
+    const parent = card.parentId && contents.byId.get(card.parentId)
+    if (parent && parent.kind === 'group') card = parent
     const next = event.shiftKey
       ? selection.includes(card.id) ? selection.filter(id => id !== card.id) : [...selection, card.id]
       : selection.includes(card.id) ? selection : [card.id]
     setSelection(next)
-    if (next.includes(card.id)) begin(event, { type: 'move', start: relative(event), cards: board.cards.filter(item => next.includes(item.id)) })
+    if (next.includes(card.id) && !card.locked) {
+      const roots = rootsOf(board.cards, next).filter(id => !contents.byId.get(id)?.locked)
+      if (!roots.length) return
+      const moving = withDescendants(board.cards, roots)
+      begin(event, { type: 'move', start: relative(event), cards: board.cards.filter(item => moving.has(item.id)), roots })
+    }
   }
 
   function move(event: PointerEvent) {
@@ -340,12 +361,16 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
     didMove.current = true
     if (active.type === 'wire') aimWire(active, event)
     else if (active.type === 'pan') updateCamera({ ...active.camera, x: active.camera.x + dx, y: active.camera.y + dy })
-    else if (active.type === 'select') setMarquee({ start: active.start, end: current })
+    else if (active.type === 'select' || active.type === 'section') setMarquee({ start: active.start, end: current })
     else {
       const scale = cameraRef.current.scale
       const next = active.cards.map(card => active.type === 'resize'
         ? { ...card, w: Math.max(170, card.w + dx / scale), h: Math.max(122, card.h + dy / scale) }
         : { ...card, x: card.x + dx / scale, y: card.y + dy / scale })
+      if (active.type === 'move' && active.roots && board.cards.some(isContainer)) {
+        const roots = active.roots.map(id => contents.byId.get(id)!)
+        setDropTarget(destination(board.cards, roots, new Set(active.cards.map(card => card.id)), worldPoint({ x: event.clientX, y: event.clientY })))
+      }
       previewRef.current = next
       setPreview(next)
     }
@@ -372,10 +397,30 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
       const right = (Math.max(active.start.x, current.x) - view.x) / view.scale
       const top = (Math.min(active.start.y, current.y) - view.y) / view.scale
       const bottom = (Math.max(active.start.y, current.y) - view.y) / view.scale
-      setSelection(board.cards.filter(card => card.x < right && card.x + card.w > left && card.y < bottom && card.y + card.h > top).map(card => card.id))
+      setSelection(visibleCards(board.cards).filter(card => card.x < right && card.x + card.w > left && card.y < bottom && card.y + card.h > top).map(card => card.id))
     }
     const changed = previewRef.current
-    if (!cancelled && changed) apply(current => ({ ...current, cards: mergeCards(current.cards, changed) }))
+    if (!cancelled && didMove.current && active.type === 'section') {
+      const end = worldPoint({ x: event.clientX, y: event.clientY })
+      const x = Math.min(end.x, active.origin.x)
+      const y = Math.min(end.y, active.origin.y)
+      const w = Math.max(170, Math.abs(end.x - active.origin.x))
+      const h = Math.max(122, Math.abs(end.y - active.origin.y))
+      const section = { ...newCard('section', x + w / 2, y + h / 2), x, y, w, h }
+      const contained = board.cards.filter(card => !card.parentId && !isContainer(card) && card.x >= x && card.x + card.w <= x + w &&
+        card.y >= y && card.y + card.h <= y + h).map(card => card.id)
+      apply(current => ({ ...current, cards: [...placeCards(current.cards, contained, { id: section.id }), section] }))
+      chooseTool('select')
+      setSelection([section.id])
+    }
+    if (!cancelled && changed) {
+      const roots = active.type === 'move' ? active.roots ?? [] : []
+      const target = roots.length && board.cards.some(isContainer)
+        ? destination(board.cards, roots.map(id => contents.byId.get(id)!), new Set(changed.map(card => card.id)),
+            worldPoint({ x: event.clientX, y: event.clientY })) : undefined
+      apply(current => ({ ...current, cards: placeCards(mergeCards(current.cards, changed), roots, target) }))
+    }
+    setDropTarget(undefined)
     previewRef.current = undefined
     setPreview(undefined)
     setMarquee(undefined)
@@ -463,6 +508,19 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
   pasteRef.current = event => {
     if (!(event.target instanceof Element) || event.target.closest('input,textarea,[contenteditable],dialog') || !event.clipboardData) return
     const data = event.clipboardData
+    const copy = clipboard
+    if (copy && data.getData(copyFormat) === copy.token) {
+      event.preventDefault()
+      const items = copy.board.cards.filter(card => copy.ids.includes(card.id))
+      const box = bounds(items)
+      const point = worldPoint(cursor.current)
+      const copied = cloneObjects(copy.board.cards, copy.board.connections, copy.ids, point.x - box.x - box.w / 2, point.y - box.y - box.h / 2)
+      const nested = cloneBoardBranches(copy.boards, copied.cards)
+      apply(current => ({ ...current, cards: [...current.cards, ...nested.cards], connections: [...current.connections, ...copied.connections] }), nested.additions)
+      chooseTool('select')
+      setSelection(copied.selection)
+      return
+    }
     const images = [...data.files].filter(file => file.type.startsWith('image/'))
     if (images.length) {
       event.preventDefault()
@@ -479,10 +537,30 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
       ? { ...newCard('link', point.x, point.y), url: url.href, title: url.hostname.replace(/^www\./, '') }
       : { ...newCard('note', point.x, point.y), body: text }])
   }
+  copyRef.current = event => {
+    if (editor || !selection.length || !(event.target instanceof Element) ||
+      event.target.closest('input,textarea,[contenteditable],dialog') || !event.clipboardData) return
+    const ids = rootsOf(board.cards, selection)
+    if (!ids.length) return
+    const token = uid()
+    clipboard = { token, board, boards, ids }
+    event.preventDefault()
+    event.clipboardData.setData(copyFormat, token)
+    event.clipboardData.setData('text/plain', ids.map(id => {
+      const card = contents.byId.get(id)!
+      return card.body || card.title
+    }).join('\n'))
+  }
+
   useEffect(() => {
+    const copy = (event: ClipboardEvent) => copyRef.current?.(event)
+    window.addEventListener('copy', copy)
     const paste = (event: ClipboardEvent) => pasteRef.current?.(event)
     window.addEventListener('paste', paste)
-    return () => window.removeEventListener('paste', paste)
+    return () => {
+      window.removeEventListener('copy', copy)
+      window.removeEventListener('paste', paste)
+    }
   }, [])
 
   function create(kind: Kind) {
@@ -491,9 +569,10 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
     const point = worldPoint()
     const offset = (board.cards.length % 5) * 16 / cameraRef.current.scale
     const card = newCard(kind, point.x + offset, point.y + offset)
+    if (kind === 'board') card.boardId = uid()
     setSelection([card.id])
     setEdge('')
-    setEditor({ card, fresh: true, focus: kind === 'checklist' ? 'tasks' : kind === 'link' ? 'url' : 'body' })
+    setEditor({ card, fresh: true, focus: kind === 'checklist' ? 'tasks' : kind === 'link' ? 'url' : kind === 'note' || kind === 'sticky' ? 'body' : 'title' })
   }
 
   function edit(card: Card, focus: InlineEdit['focus'] = 'title') {
@@ -507,6 +586,7 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
     const changed = previous.title !== card.title || previous.body !== card.body ||
       (previous.url ?? '') !== (card.url ?? '') || previous.image !== card.image ||
       JSON.stringify(previous.tasks ?? []) !== JSON.stringify(card.tasks ?? [])
+    if (session.fresh && card.kind === 'board' && !card.title) card.title = 'Новая доска'
     if (session.fresh || changed) {
       apply(current => ({ ...current, cards: session.fresh
         ? [...current.cards, card]
@@ -515,23 +595,52 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
     setEditor(undefined)
   }
 
-  const cards = useMemo(() => preview ? mergeCards(board.cards, preview) : board.cards, [board.cards, preview])
+  const cards = useMemo(() => visibleCards(preview ? mergeCards(board.cards, preview) : board.cards), [board.cards, preview])
   const edges = useMemo(() => getEdges(cards, board.connections), [cards, board.connections])
   const center = { x: size.w / 2, y: size.h / 2 }
   const selected = selection.length === 1 ? board.cards.find(card => card.id === selection[0]) : undefined
   const actionsAvailable = tool === 'select' && !space && !moving && !preview && !editor && !menu
 
-  function duplicate(card: Card) {
-    const view = cameraRef.current
-    const offset = 24 / view.scale
-    const copy = {
-      ...card, id: uid(),
-      x: card.x + (view.x + (card.x + card.w) * view.scale > size.w - 24 ? -offset : offset),
-      y: card.y + (view.y + (card.y + card.h) * view.scale > size.h - 24 ? -offset : offset),
-      tasks: card.tasks?.map(task => ({ ...task, id: uid() })),
-    }
-    apply(current => ({ ...current, cards: [...current.cards, copy] }))
-    setSelection([copy.id])
+  function duplicateSelection(ids = selection) {
+    if (!ids.length) return
+    const offset = 24 / cameraRef.current.scale
+    const copy = cloneObjects(board.cards, board.connections, ids, offset)
+    const nested = cloneBoardBranches(boards, copy.cards)
+    apply(current => ({ ...current, cards: [...current.cards, ...nested.cards], connections: [...current.connections, ...copy.connections] }), nested.additions)
+    setSelection(copy.selection)
+  }
+
+  function group() {
+    const result = groupCards(board, selection)
+    if (!result) return
+    apply(current => ({ ...current, cards: result.cards }))
+    setSelection([result.group.id])
+  }
+
+  function ungroup() {
+    const ids = selection.filter(id => contents.byId.get(id)?.kind === 'group')
+    if (!ids.length) return
+    apply(current => removeCards(current, ids, ''))
+    setSelection([])
+  }
+
+  function toggleLock(ids: string[]) {
+    const locked = !ids.every(id => contents.byId.get(id)?.locked)
+    apply(current => ({ ...current, cards: current.cards.map(card => ids.includes(card.id) ? { ...card, locked } : card) }))
+  }
+
+  function reorder(ids: string[], front: boolean) {
+    apply(current => {
+      const selected = withDescendants(current.cards, ids)
+      const affected = current.cards.filter(card => selected.has(card.id))
+      const other = current.cards.filter(card => !selected.has(card.id))
+      return { ...current, cards: front ? [...other, ...affected] : [...affected, ...other] }
+    })
+  }
+
+  function toggleColumn(id: string) {
+    apply(current => ({ ...current, cards: current.cards.map(card => card.id === id ? { ...card, collapsed: !card.collapsed } : card) }))
+    setSelection([id])
   }
 
   // Camera changes move the world as a whole. Its contents only change with board or tool state.
@@ -561,6 +670,10 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
           event.stopPropagation()
           begin(event, { type: 'resize', start: relative(event), cards: [card] })
         }}
+        nested={card.boardId ? boards.get(card.boardId) : undefined}
+        childCount={isContainer(card) ? contents.children.get(card.id)?.length ?? 0 : undefined}
+        onToggle={card.kind === 'column' ? () => toggleColumn(card.id) : undefined}
+        onOpen={card.boardId && boards.has(card.boardId) && tool === 'select' && !space ? () => openBoard(card.boardId!) : undefined}
         edit={editor?.card.id === card.id ? {
           focus: editor.focus, saveRef: saveEditor, save: draft => finishEdit(editor, draft), cancel: () => {
             setEditor(undefined)
@@ -573,9 +686,9 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
           if (tool === 'connect') return
           apply(current => ({ ...current, cards: current.cards.map(item => item.id === card.id ? { ...item, tasks: item.tasks?.map(task => task.id === id ? { ...task, done: !task.done } : task) } : item) }))
         }} />)}
-  </>, [edges, edge, tool, space, cards, selection, connectFrom, board, apply, editor])
+  </>, [edges, edge, tool, space, cards, selection, connectFrom, board, apply, editor, boards, contents, openBoard])
 
-  return <div className={`canvas${tool === 'pan' || space ? ' pan' : ''}${moving ? ' panning' : ''}${tool === 'connect' ? ' linking' : ''}${editor ? ' editing-card' : ''}`}
+  return <div className={`canvas${tool === 'pan' || space ? ' pan' : ''}${moving ? ' panning' : ''}${tool === 'connect' || tool === 'section' ? ' linking' : ''}${editor ? ' editing-card' : ''}`}
     ref={surface} tabIndex={0} aria-label="Полотно доски" onPointerDown={canvasPointer}
     onPointerMove={move} onPointerLeave={() => { cursor.current = undefined }}
     onPointerUp={event => finish(event)} onPointerCancel={event => finish(event, true)}
@@ -601,6 +714,7 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
     <div ref={grid} className="canvas-grid" aria-hidden="true" />
     <div ref={world} className="world">
       {worldContent}
+      {dropTarget?.line && <div className="column-insertion" style={{ left: dropTarget.line.x, top: dropTarget.line.y, width: dropTarget.line.w }} />}
       <svg className="connections wire-overlay" aria-hidden="true"><path ref={wirePath} className="wire-preview" /></svg>
       {selected && actionsAvailable && <div ref={node => {
         portLayer.current = node
@@ -633,8 +747,25 @@ export default function Canvas({ board, initialCamera, apply, storeCamera, undo,
       {connectFrom ? 'Выберите вторую карточку' : 'Выберите первую карточку'}
       <button className="icon-button" title="Выйти из режима связи" aria-label="Выйти из режима связи" onClick={() => chooseTool('select')}><X size={15} /></button>
     </div>}
+    {selection.length > 1 && actionsAvailable && <div className="mode-hint selection-actions" data-overlay aria-label="Действия с выделением">
+      {canGroupSelection(board, selection) && <button type="button" className="icon-button" title="Сгруппировать (Ctrl+G)" aria-label="Сгруппировать" onClick={group}><Group size={16} /></button>}
+      <button type="button" className="icon-button" title="Дублировать выделенное" aria-label="Дублировать выделенное" onClick={() => duplicateSelection()}><CopyPlus size={16} /></button>
+      <button type="button" className="icon-button" title="Копировать выделенное (Ctrl+C)" aria-label="Копировать выделенное" onClick={() => document.execCommand('copy')}><Copy size={16} /></button>
+      <button type="button" className="icon-button" title="На передний план" aria-label="На передний план" onClick={() => reorder(selection, true)}><ArrowUpToLine size={16} /></button>
+      <button type="button" className="icon-button" title="На задний план" aria-label="На задний план" onClick={() => reorder(selection, false)}><ArrowDownToLine size={16} /></button>
+      <button type="button" className="icon-button" title="Переключить блокировку" aria-label="Переключить блокировку" onClick={() => toggleLock(selection)}><Lock size={16} /></button>
+      <button type="button" className="icon-button" title="Удалить выделенное" aria-label="Удалить выделенное" onClick={() => remove(selection)}><Trash2 size={16} /></button>
+    </div>}
     <CardActions card={selected} cameraRef={cameraRef} paintRef={paintCardActions} size={size} available={actionsAvailable}
-      edit={card => edit(card)} duplicate={duplicate} remove={id => remove([id])}
+      edit={card => edit(card)} duplicate={card => duplicateSelection([card.id])} remove={id => remove([id])}
+      options={card => [
+        { title: 'Копировать (Ctrl+C)', action: () => document.execCommand('copy') },
+        { title: card.locked ? 'Разблокировать позицию' : 'Заблокировать позицию', action: () => toggleLock([card.id]) },
+        { title: 'На передний план', action: () => reorder([card.id], true) },
+        { title: 'На задний план', action: () => reorder([card.id], false) },
+        ...(card.kind === 'group' ? [{ title: 'Разгруппировать', action: ungroup }] : []),
+        ...(card.kind === 'column' ? [{ title: card.collapsed ? 'Раскрыть колонку' : 'Свернуть колонку', action: () => toggleColumn(card.id) }] : []),
+      ]}
       recolor={(id, tone) => apply(current => ({ ...current, cards: current.cards.map(card => card.id === id ? { ...card, tone } : card) }))} />
     <DynamicDock menu={menu} setMenu={setMenu} create={create} tool={tool} temporaryPan={space} chooseTool={chooseTool}
       undo={undo} redo={redo} canUndo={canUndo} canRedo={canRedo} viewportWidth={size.w} />
