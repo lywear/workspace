@@ -4,6 +4,7 @@ import { clamp, snap, spring, springLoop } from './spring'
 
 export type DockEdge = 'bottom' | 'top' | 'left'
 const key = 'workspace:tool-settings-dock'
+const dockChange = 'workspace:tool-dock-changed'
 export const dockEdges = [
   { edge: 'bottom', label: 'Над доком', Icon: PanelBottom },
   { edge: 'top', label: 'Под верхней панелью', Icon: PanelTop },
@@ -20,6 +21,7 @@ export function readDockEdge(): DockEdge {
 
 export function writeDockEdge(edge: DockEdge) {
   try { localStorage.setItem(key, edge) } catch { /* The current session still retains the choice. */ }
+  window.dispatchEvent(new CustomEvent<DockEdge>(dockChange, { detail: edge }))
 }
 
 export function ToolSettingsDock({ dock, children }: { dock: RefObject<HTMLDivElement | null>; children: ReactNode }) {
@@ -62,14 +64,17 @@ export function ToolSettingsDock({ dock, children }: { dock: RefObject<HTMLDivEl
       const navBox = nav.getBoundingClientRect()
       const narrow = viewport.width < 510
       panel.dataset.edge = edge
-      const right = edge === 'bottom' && viewport.width >= 761 ? navBox.left - viewport.left - spacing : viewport.width - inset
+      const leftOfNavigation = navBox.left - viewport.left - spacing
+      const besideNavigation = edge === 'bottom' && leftOfNavigation >= 245
+      const right = besideNavigation ? leftOfNavigation : viewport.width - inset
+      const bottomAnchor = besideNavigation ? toolBox.top : Math.min(toolBox.top, navBox.top)
       const safeLeft = edge === 'top' ? 256 : inset
       const maximum = edge === 'left' ? 172 : Math.max(110, right - safeLeft)
       panel.style.maxWidth = `${maximum}px`
       panel.style.maxHeight = `${Math.max(66, viewport.height - (edge === 'left' ? 350 : 110))}px`
       const width = panel.offsetWidth
       const height = panel.offsetHeight
-      const reserve = edge === 'left' ? height + spacing : narrow ? height + toolBox.height + 20 : 0
+      const reserve = edge === 'left' ? height + spacing : narrow ? height + viewport.bottom - bottomAnchor + spacing : 0
       const reserveText = `${reserve}px`
       if (shell.style.getPropertyValue('--tool-settings-reserve') !== reserveText) shell.style.setProperty('--tool-settings-reserve', reserveText)
       if (edge === 'left') {
@@ -78,7 +83,7 @@ export function ToolSettingsDock({ dock, children }: { dock: RefObject<HTMLDivEl
         y.t = Math.min(side.bottom - viewport.top + spacing, viewport.height - height - inset)
       } else {
         x.t = clamp((viewport.width - width) / 2, safeLeft, Math.max(safeLeft, right - width))
-        y.t = edge === 'top' ? barBox.bottom - viewport.top + spacing : Math.max(inset, toolBox.top - viewport.top - height - spacing)
+        y.t = edge === 'top' ? barBox.bottom - viewport.top + spacing : Math.max(inset, bottomAnchor - viewport.top - height - spacing)
       }
       if (!ready) { snap(x); snap(y); paint(); ready = true }
       else motion.wake()
@@ -100,9 +105,17 @@ export function ToolSettingsDock({ dock, children }: { dock: RefObject<HTMLDivEl
     }
     const observer = new ResizeObserver(update)
     for (const target of [canvas, sidebar, toolbar, panel, bar, nav]) observer.observe(target)
+    const sync = (event: Event) => {
+      const edge = (event as CustomEvent<DockEdge>).detail
+      preference.current = edge
+      setPreferred(edge)
+      place(edge)
+    }
+    window.addEventListener(dockChange, sync)
     update()
     return () => {
       observer.disconnect(); motion.dispose(); cancelAnimationFrame(pointerFrame.current)
+      window.removeEventListener(dockChange, sync)
       shell.style.removeProperty('--tool-settings-reserve')
       movePanel.current = placePanel.current = pickEdge.current = null
     }

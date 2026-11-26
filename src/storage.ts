@@ -46,15 +46,21 @@ export async function loadWorkspace(): Promise<Workspace & { cameras: Map<string
   })
 }
 
-async function write(key: string, value: Workspace | Camera, removed: readonly string[] = []): Promise<void> {
+async function write(key: string, value: Workspace | Camera, removed: readonly string[] = [], cameras?: Map<string, Camera>): Promise<void> {
   const db = await database()
   return new Promise((resolve, reject) => {
     const transaction = db.transaction('workspace', 'readwrite')
     transaction.oncomplete = () => resolve()
     transaction.onabort = () => reject(transaction.error)
     const store = transaction.objectStore('workspace')
-    store.put(value, key)
-    for (const id of removed) store.delete(cameraKey(id))
+    try {
+      store.put(value, key)
+      for (const id of removed) store.delete(cameraKey(id))
+      for (const [id, camera] of cameras ?? []) store.put(camera, cameraKey(id))
+    } catch (error) {
+      transaction.abort()
+      reject(error)
+    }
   })
 }
 
@@ -64,4 +70,8 @@ export function saveWorkspace(workspace: Workspace, removed: readonly string[]) 
 
 export function saveBoardCamera(id: string, camera: Camera) {
   return write(cameraKey(id), camera)
+}
+
+export function restoreWorkspace(workspace: Workspace, cameras: Map<string, Camera>) {
+  return write(workspaceKey, workspace, [], cameras)
 }

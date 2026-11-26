@@ -32,9 +32,20 @@ The build and Chromium scenarios passed. Covered native picking, drops, playback
 
 The build and Chromium scenarios passed. Covered cross-board navigation, text attachment and table search, column reveal, guides and snap settings, alignment and distribution, canonical storage for linked copies, undo/redo, reload, and board creation from both template types.
 
-## Next
+## Stage 4
 
-Stage 4 starts with versioned workspace archives and restores that preserve existing data, followed by board and selection export and application settings.
+- Added board and selection export to PNG and single-page PDF. Exports use canvas bounds and retain rendered images, annotations and connections.
+- Added versioned ZIP archives with original asset bytes and SHA-256 integrity checks. Archives include boards, cameras, relationships, shared notes, templates and preferences.
+- The restore dialog validates an archive before it can add copies. A single IndexedDB transaction writes the imported boards and cameras. Conflicting identifiers are remapped so existing content is preserved.
+- Application settings expose tool settings placement, object snapping, local storage usage, download and restore.
+
+Chromium verified PNG dimensions and image pixels, PDF page dimensions, exact asset bytes, malformed archives and version rejection, a corrupted asset with unchanged length, and optional preference restore. A simulated IndexedDB write failure rolled back the import. Existing data and cameras survived a successful restore and reload.
+
+## Final verification
+
+- The production build, case-insensitive path check and Chromium scenarios for all four stages passed. The path check detected a deliberate collision. Re-ran existing canvas, column, nested board, drawing, rich text, document and table scenarios, plus legacy camera migration and reduced motion.
+- With 600 cards and 599 connections, the final local Chromium wheel benchmark recorded 50 of 240 frame intervals over 25 ms in 0.5 and 65 in 0.4. Both builds had p95 between 33.3 and 33.4 ms across four runs.
+- All four stages are implemented. The archive limit is 512 MB of uncompressed data. Search indexes names and supported text content, including the first 256 KB of plain-text attachments. Link preview availability depends on the source site's cross-origin policy.
 
 # Workspace 0.4
 

@@ -60,3 +60,7 @@ The sidebar width, label cascade and navigation highlight adapt [Sidebar Collaps
 Search is available from the top bar and with Ctrl or Command plus K. Results show the card type, board and a short excerpt. Selecting a card centers it and opens the enclosing column when needed. The shortcuts dialog keeps canvas commands discoverable without intercepting typing.
 
 During object movement, show a thin guide between aligned edges or centers. Hold Alt to move freely, or turn off snapping in the board menu. Multi-selection actions offer alignment and equal spacing. Linked note instances share title and text while retaining their own placement and styling. Saving a board as a template captures a reusable, independent snapshot.
+
+## Data management
+
+The board and selection menus export the visible arrangement as PNG or a single-page PDF. Capture the work in canvas coordinates and omit selection handles and controls. The application settings show local storage usage and provide the panel placement and snapping preferences. Workspace archives include the original media, document content, nested boards, connections, templates, shared note sources and saved cameras. Validate the archive and show its contents before restoring independent copies. Existing boards and preferences remain available. Applying the archive's preferences is optional.

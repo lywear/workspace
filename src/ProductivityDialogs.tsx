@@ -11,7 +11,7 @@ export function WorkspaceDialog({ title, icon, close, className = '', children }
     node.querySelector<HTMLElement>('[data-initial-focus]')?.focus()
     return () => node.close()
   }, [])
-  return <dialog ref={ref} className={`dialog workspace-dialog ${className}`} aria-label={title} onCancel={event => { event.preventDefault(); close() }}>
+  return <dialog ref={ref} className={`dialog workspace-dialog ${className}`} data-overlay aria-label={title} onCancel={event => { event.preventDefault(); close() }}>
     <div className="workspace-dialog-head">{icon}<h2>{title}</h2><button type="button" className="icon-button" aria-label="Закрыть" onClick={close}><X size={16} /></button></div>
     {children}
   </dialog>

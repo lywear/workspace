@@ -61,7 +61,20 @@ export function guideTargets(cards: Card[], moving: Set<string>) {
       targets.y.push({ position: box.y + box.h * offset, box })
     }
   }
+  targets.x.sort((a, b) => a.position - b.position)
+  targets.y.sort((a, b) => a.position - b.position)
   return targets
+}
+
+function lowerBound(targets: Candidate[], position: number) {
+  let low = 0
+  let high = targets.length
+  while (low < high) {
+    const middle = (low + high) >>> 1
+    if (targets[middle].position < position) low = middle + 1
+    else high = middle
+  }
+  return low
 }
 
 export function snappedMovement(box: Box, targets: ReturnType<typeof guideTargets>, delta: Point, threshold: number) {
@@ -78,7 +91,10 @@ export function snappedMovement(box: Box, targets: ReturnType<typeof guideTarget
     let correction = 0
     for (const offset of [0, .5, 1]) {
       const origin = box[axis] + box[extent] * offset + delta[axis]
-      for (const candidate of targets[axis]) {
+      const candidates = targets[axis]
+      for (let i = lowerBound(candidates, origin - distance); i < candidates.length; i++) {
+        const candidate = candidates[i]
+        if (candidate.position > origin + distance) break
         const diff = candidate.position - origin
         if (Math.abs(diff) >= distance || candidate.box[other] > crossEnd + 35 * threshold ||
           candidate.box[other] + candidate.box[otherSize] < crossStart - 35 * threshold) continue

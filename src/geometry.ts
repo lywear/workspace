@@ -2,10 +2,13 @@ import type { Camera, Card, PortSide } from './model'
 
 export function bounds(cards: Card[]) {
   if (!cards.length) return { x: 0, y: 0, w: 0, h: 0 }
-  const x = Math.min(...cards.map(card => card.x))
-  const y = Math.min(...cards.map(card => card.y))
-  const right = Math.max(...cards.map(card => card.x + card.w))
-  const bottom = Math.max(...cards.map(card => card.y + card.h))
+  let x = Infinity, y = Infinity, right = -Infinity, bottom = -Infinity
+  for (const card of cards) {
+    x = Math.min(x, card.x)
+    y = Math.min(y, card.y)
+    right = Math.max(right, card.x + card.w)
+    bottom = Math.max(bottom, card.y + card.h)
+  }
   return { x, y, w: right - x, h: bottom - y }
 }
 

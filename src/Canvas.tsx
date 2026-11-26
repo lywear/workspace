@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type RefObject } from 'react'
-import { AlignHorizontalJustifyCenter, ArrowDownToLine, ArrowUpToLine, Copy, CopyPlus, Group, Lock, Maximize, Minus, Plus, ScanLine, Trash2, X } from 'lucide-react'
+import { AlignHorizontalJustifyCenter, ArrowDownToLine, ArrowUpToLine, Copy, CopyPlus, Download, Group, Lock, Maximize, Minus, Plus, ScanLine, Trash2, X } from 'lucide-react'
 import { CanvasCard } from './Cards'
 import { canGroupSelection, cloneObjects, destination, groupCards, indexCards, isContainer, placeCards, removeCards, rootsOf, visibleCards, withDescendants, type Placement } from './organization'
 import { cloneBoardBranches } from './boardHierarchy'
@@ -14,10 +14,12 @@ import { DocumentEditor } from './DocumentEditor'
 import { fileKind, mediaAccept, type ImportKind, type LocalMedia } from './mediaTypes'
 import { MediaDialog } from './MediaDialog'
 import { GlassSelect } from './GlassSelect'
+import { WorkspaceDialog } from './ProductivityDialogs'
 import { noteContent, type NoteChange } from './sharedNotes'
 import { alignCards, guideTargets, layoutItems, layouts, snappedMovement, type Guide, type Layout } from './selectionLayout'
 
 const PdfViewer = lazy(() => import('./PdfViewer'))
+const ExportDialog = lazy(() => import('./ExportDialog'))
 
 function mergeCards(cards: Card[], changed: Card[]) {
   const byId = new Map(changed.map(card => [card.id, card]))
@@ -54,6 +56,7 @@ type Gesture =
 type Props = {
   board: Board; boards: Map<string, Board>; openBoard: (id: string) => void; initialCamera?: Camera; apply: (change: (board: Board) => Board, additions?: Board[], note?: NoteChange) => void; storeCamera: (camera: Camera) => void
   snapObjects: boolean; focusRequest?: { cardId: string; revision: number }
+  cameraReader: RefObject<(() => Camera) | null>; exportRequested: boolean; exportHandled: () => void
   undo: () => void; redo: () => void; canUndo: boolean; canRedo: boolean
 }
 
@@ -67,7 +70,7 @@ function sameCamera(a: Camera, b: Camera) {
   return a.x === b.x && a.y === b.y && a.scale === b.scale
 }
 
-export default function Canvas({ board, boards, openBoard, initialCamera, apply, storeCamera, snapObjects, focusRequest, undo, redo, canUndo, canRedo }: Props) {
+export default function Canvas({ board, boards, openBoard, initialCamera, apply, storeCamera, snapObjects, focusRequest, cameraReader, exportRequested, exportHandled, undo, redo, canUndo, canRedo }: Props) {
   const surface = useRef<HTMLDivElement>(null)
   // The pre-0.4 transform started at the old rail (86, 58).
   const cameraRef = useRef<Camera>(initialCamera?.viewport === 'full' ? initialCamera : initialCamera
@@ -117,6 +120,7 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
   const [menu, setMenu] = useState(false)
   const [moving, setMoving] = useState(false)
   const [guides, setGuides] = useState<Guide[]>([])
+  const [exportScope, setExportScope] = useState<'board' | 'selection'>()
   const focusRevision = useRef<number | undefined>(undefined)
   const contents = useMemo(() => indexCards(board.cards), [board.cards])
   const [dropTarget, setDropTarget] = useState<Placement>()
@@ -180,6 +184,7 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
 
   useLayoutEffect(() => {
     const node = surface.current!
+    cameraReader.current = () => cameraRef.current
     const measure = () => ({ w: node.clientWidth, h: node.clientHeight })
     const { w, h } = measure()
     setSize({ w, h })
@@ -195,9 +200,13 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
     observer.observe(node)
     const onHide = () => { if (document.visibilityState === 'hidden') flushCamera() }
     document.addEventListener('visibilitychange', onHide)
-    return () => { observer.disconnect(); window.cancelAnimationFrame(movementFrame.current ?? 0); window.cancelAnimationFrame(wheelFrame.current ?? 0); document.removeEventListener('visibilitychange', onHide); window.clearTimeout(wireTimer.current); flushCamera() }
+    return () => { cameraReader.current = null; observer.disconnect(); window.cancelAnimationFrame(movementFrame.current ?? 0); window.cancelAnimationFrame(wheelFrame.current ?? 0); document.removeEventListener('visibilitychange', onHide); window.clearTimeout(wireTimer.current); flushCamera() }
     // Canvas mounts for each board.
   }, [])
+
+  useEffect(() => {
+    if (exportRequested) { setExportScope('board'); exportHandled() }
+  }, [exportRequested, exportHandled])
 
   useLayoutEffect(() => {
     if (!focusRequest || focusRevision.current === focusRequest.revision || !size.w) return
@@ -757,6 +766,14 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
   const actionsAvailable = tool === 'select' && !space && !moving && !preview && !editor && !artDraft && !menu
   const inline = editor?.card.kind === 'document' ? undefined : editor
   const selectedForLayout = useMemo(() => selection.length > 1 ? layoutItems(board.cards, selection) : [], [board.cards, selection])
+  const cardsForExport = useMemo(() => {
+    if (exportScope === 'board') return cards
+    if (exportScope === 'selection') {
+      const ids = withDescendants(board.cards, rootsOf(board.cards, selection))
+      return cards.filter(card => ids.has(card.id))
+    }
+    return []
+  }, [board.cards, cards, exportScope, selection])
 
   function duplicateSelection(ids = selection) {
     if (!ids.length) return
@@ -940,12 +957,14 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
       <button type="button" className="icon-button" title="На передний план" aria-label="На передний план" onClick={() => reorder(selection, true)}><ArrowUpToLine size={16} /></button>
       <button type="button" className="icon-button" title="На задний план" aria-label="На задний план" onClick={() => reorder(selection, false)}><ArrowDownToLine size={16} /></button>
       <button type="button" className="icon-button" title="Переключить блокировку" aria-label="Переключить блокировку" onClick={() => toggleLock(selection)}><Lock size={16} /></button>
+      <button type="button" className="icon-button" title="Экспорт выделения" aria-label="Экспорт выделения" onClick={() => setExportScope('selection')}><Download size={16} /></button>
       <button type="button" className="icon-button" title="Удалить выделенное" aria-label="Удалить выделенное" onClick={() => remove(selection)}><Trash2 size={16} /></button>
     </div>}
     <CardActions card={selected} cameraRef={cameraRef} paintRef={paintCardActions} size={size} available={actionsAvailable}
       edit={card => edit(card)} duplicate={card => duplicateSelection([card.id])} remove={id => remove([id])}
       options={card => [
         { title: 'Копировать (Ctrl+C)', action: () => document.execCommand('copy') },
+        { title: 'Экспорт объекта', action: () => setExportScope('selection') },
         ...(card.kind === 'note' ? [{ title: 'Копировать связанную заметку', action: () => {
           copyLinked.current = card
           if (document.execCommand('copy')) { setImportError(''); setCopiedNote(true) }
@@ -989,6 +1008,11 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
     <div className="canvas-hint" data-overlay><kbd>Пробел</kbd><span>Перемещение</span><span className="hint-divider" /><kbd>Ctrl + колесо</kbd><span>Масштаб</span></div>
     {pdf && <Suspense fallback={<MediaDialog title={pdf.name} close={() => setPdf(undefined)}><p className="media-status" role="status">Загружаем просмотр PDF…</p></MediaDialog>}>
       <PdfViewer file={pdf} close={() => setPdf(undefined)} />
+    </Suspense>}
+    {exportScope && world.current && <Suspense fallback={<WorkspaceDialog title="Экспорт" close={() => setExportScope(undefined)}>
+      <p className="workspace-dialog-note" role="status">Загружаем экспорт…</p>
+    </WorkspaceDialog>}>
+      <ExportDialog board={board} cards={cardsForExport} world={world.current} selected={exportScope === 'selection'} close={() => setExportScope(undefined)} />
     </Suspense>}
     {editor?.card.kind === 'document' && <DocumentEditor card={editor.card} save={draft => {
       finishEdit(editor, draft)

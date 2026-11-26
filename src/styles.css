@@ -690,3 +690,21 @@ main { min-width: 0; display: flex; flex-direction: column; height: 100%; }
 .guide-overlay line { stroke: #f0f0f0b0; stroke-width: 1px; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
 
 .media-error-toast[data-tone="info"] { color: #dedede; }
+.settings-content { display: grid; gap: 14px; padding: 13px 16px 16px; font-size: 13px; }
+.settings-content section { display: grid; gap: 7px; }
+.settings-content h3 { display: flex; align-items: center; gap: 7px; font-weight: 620; color: #e4e4e4; }
+.settings-content h3 > span { margin-left: auto; color: #b4b4b4; font-size: 11px; font-weight: 500; }
+.setting-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 30px; color: #d3d3d3; }
+.settings-content input[type="checkbox"] { accent-color: #ddd; }
+.backup-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.backup-actions .button { white-space: normal; text-align: left; min-height: 33px; }
+.backup-actions .button:disabled { opacity: .5; cursor: default; }
+.settings-status, .backup-confirm p { color: #b6b6b6; font-size: 12px; }
+.backup-confirm { padding-top: 10px; border-top: 1px solid #ffffff20; }
+.backup-confirm label { display: flex; align-items: center; gap: 7px; margin-block: 3px; font-size: 12px; }
+.board-export-dialog .backup-actions { justify-content: flex-end; }
+.board-export-staging { position: fixed; top: 0; left: -100000px; pointer-events: none; }
+.board-export-frame { position: relative; margin: 0; overflow: hidden; isolation: isolate; background: #181818; }
+.board-export-content { position: absolute; inset: auto; width: 0; height: 0; }
+.export-video-still { width: 100%; height: 100%; object-fit: contain; }
+.selection-actions { max-width: calc(100vw - 24px); flex-wrap: wrap; }

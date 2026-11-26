@@ -1,17 +1,21 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Archive, Boxes, Check, ChevronRight, CircleCheck, CircleAlert, Clapperboard, Ellipsis, FolderKanban, GraduationCap, House, Inbox, Keyboard, Layers3, LoaderCircle, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { Archive, Boxes, Check, ChevronRight, CircleCheck, CircleAlert, Clapperboard, Download, Ellipsis, FolderKanban, GraduationCap, House, Inbox, Keyboard, Layers3, LoaderCircle, Pencil, Plus, Search, Settings2, Trash2, X } from 'lucide-react'
 import Canvas from './Canvas'
 import { BoardPreview } from './BoardPreview'
 import { FloatingSidebar } from './FloatingSidebar'
 import { colors, uid, type Board, type Camera } from './model'
 import { layoutCards, removeCards } from './organization'
 import { ancestorsOf, boardParents, rootBoards } from './boardHierarchy'
-import { loadWorkspace, saveBoardCamera, saveWorkspace } from './storage'
-import { SearchDialog, ShortcutsDialog } from './ProductivityDialogs'
+import { loadWorkspace, restoreWorkspace, saveBoardCamera, saveWorkspace } from './storage'
+import { SearchDialog, ShortcutsDialog, WorkspaceDialog } from './ProductivityDialogs'
 import { readSnap, writeSnap } from './preferences'
 import { GlassSelect } from './GlassSelect'
+import { readDockEdge, writeDockEdge } from './ToolSettingsDock'
 import { fromTemplate, saveTemplate, starterTemplates, type BoardTemplate } from './templates'
 import { contentMatches, resolveNotes, stripSharedContent, type NoteChange, type NoteContent, type SharedNotes } from './sharedNotes'
+import type { WorkspaceSnapshot } from './workspaceBackup'
+
+const DataSettings = lazy(() => import('./DataSettings'))
 
 const sections = [
   { id: 'home', title: 'Главная', icon: House, description: '' },
@@ -42,7 +46,9 @@ export default function App() {
   const removedBoards = useRef(new Set<string>())
   const [boardMenu, setBoardMenu] = useState<'sidebar' | 'topbar' | false>(false)
   const [dialog, setDialog] = useState<BoardDialog>()
-  const [panel, setPanel] = useState<'search' | 'shortcuts'>()
+  const [panel, setPanel] = useState<'search' | 'shortcuts' | 'settings'>()
+  const [exportBoard, setExportBoard] = useState('')
+  const readCurrentCamera = useRef<(() => Camera) | null>(null)
   const [snapObjects, setSnapObjects] = useState(readSnap)
   const [jump, setJump] = useState<{ boardId: string; cardId: string; revision: number }>()
   const jumpRevision = useRef(0)
@@ -125,10 +131,34 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [loaded])
 
-  function toggleSnap() {
-    const next = !snapObjects
-    setSnapObjects(next)
-    writeSnap(next)
+  function changeSnap(enabled: boolean) {
+    setSnapObjects(enabled)
+    writeSnap(enabled)
+  }
+
+  function snapshot(): WorkspaceSnapshot {
+    const viewports = new Map(cameras.current)
+    if (board && readCurrentCamera.current) viewports.set(board.id, readCurrentCamera.current())
+    return {
+      workspace: { boards, active, sharedNotes: noteStore.current, templates }, cameras: viewports,
+      preferences: { dock: readDockEdge(), snap: snapObjects },
+    }
+  }
+
+  async function importBackup(backup: WorkspaceSnapshot, updatePreferences: boolean) {
+    const { mergeBackup } = await import('./workspaceBackup')
+    const { workspace, importedCameras } = mergeBackup(snapshot().workspace, backup)
+    await restoreWorkspace(workspace, importedCameras)
+    for (const [id, camera] of importedCameras) cameras.current.set(id, camera)
+    noteStore.current = workspace.sharedNotes ?? {}
+    setSharedNotes(noteStore.current)
+    setTemplates(workspace.templates ?? [])
+    setBoards(workspace.boards)
+    navigate(workspace.active)
+    if (updatePreferences) {
+      writeDockEdge(backup.preferences.dock)
+      changeSnap(backup.preferences.snap)
+    }
   }
 
   function navigate(destination: string) {
@@ -333,20 +363,23 @@ export default function App() {
           {loaded && <div className="topbar-tools">
             <button className="icon-button" aria-label="Поиск по Workspace" aria-keyshortcuts="Control+K Meta+K" title="Поиск (Ctrl/⌘ + K)" onClick={() => { setBoardMenu(false); setPanel('search') }}><Search size={17} /></button>
             <button className="icon-button" aria-label="Горячие клавиши" title="Горячие клавиши (?)" onClick={() => { setBoardMenu(false); setPanel('shortcuts') }}><Keyboard size={17} /></button>
+            <button className="icon-button" aria-label="Настройки Workspace" title="Настройки Workspace" onClick={() => { setBoardMenu(false); setPanel('settings') }}><Settings2 size={17} /></button>
           </div>}
           {board && <><span className="topbar-divider" /><button className="icon-button board-settings" aria-label="Меню доски" title="Меню доски" aria-expanded={Boolean(boardMenu)} onClick={() => setBoardMenu(boardMenu ? false : 'topbar')}><Ellipsis size={20} /></button></>}
           {boardMenu && board && <>
             <button className="dismiss-menu" aria-label="Закрыть меню доски" onClick={() => setBoardMenu(false)} />
             <div className="popover board-menu" id="workspace-board-menu">
               <button ref={firstBoardAction} onClick={() => { setDialog({ type: 'rename', board }); setBoardMenu(false) }}><Pencil size={16} /> Переименовать</button>
-              <button type="button" role="menuitemcheckbox" aria-checked={snapObjects} onClick={toggleSnap}><span className="menu-check" aria-hidden="true">{snapObjects && <Check size={12} />}</span>Привязка объектов</button>
+              <button type="button" role="menuitemcheckbox" aria-checked={snapObjects} onClick={() => changeSnap(!snapObjects)}><span className="menu-check" aria-hidden="true">{snapObjects && <Check size={12} />}</span>Привязка объектов</button>
               <button onClick={() => { setDialog({ type: 'template', board }); setBoardMenu(false) }}><Layers3 size={16} /> Сохранить как шаблон</button>
+              <button onClick={() => { setBoardMenu(false); setExportBoard(board.id) }}><Download size={16} /> Экспорт доски</button>
               <button className="danger-text" onClick={() => { setDialog({ type: 'delete', board }); setBoardMenu(false) }}><Trash2 size={16} /> Удалить доску</button>
             </div>
           </>}
         </div>
       </header>
       {board ? <Canvas key={board.id} board={board} boards={byId} openBoard={navigate} initialCamera={cameras.current.get(board.id) ?? board.camera} snapObjects={snapObjects} focusRequest={jump?.boardId === board.id ? jump : undefined} apply={(change, additions, note) => apply(change, additions, undefined, note)} storeCamera={camera => storeCamera(board.id, camera)}
+        cameraReader={readCurrentCamera} exportRequested={board.id === exportBoard} exportHandled={() => setExportBoard('')}
         undo={() => restore('undo')} redo={() => restore('redo')} canUndo={Boolean(history?.past.length)} canRedo={Boolean(history?.future.length)} />
         : active === 'home' ? <Home boards={roots} navigate={navigate} create={() => setDialog({ type: 'create' })} />
           : loaded && <div className="placeholder">
@@ -362,6 +395,11 @@ export default function App() {
       else setJump(undefined)
     }} />}
     {panel === 'shortcuts' && <ShortcutsDialog close={() => setPanel(undefined)} />}
+    {panel === 'settings' && <Suspense fallback={<WorkspaceDialog title="Настройки Workspace" close={() => setPanel(undefined)}>
+      <p className="workspace-dialog-note" role="status">Загружаем настройки…</p>
+    </WorkspaceDialog>}>
+      <DataSettings close={() => setPanel(undefined)} snap={snapObjects} setSnap={changeSnap} snapshot={snapshot} restore={importBackup} />
+    </Suspense>}
     {dialog && <BoardForm value={dialog} templates={availableTemplates} onClose={() => setDialog(undefined)} onSubmit={submitBoard} />}
   </div>
 }
