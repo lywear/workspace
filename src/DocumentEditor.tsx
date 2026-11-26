@@ -23,7 +23,7 @@ export function DocumentEditor({ card, save, cancel }: { card: Card; save: (card
     <form onSubmit={event => { event.preventDefault(); save({ ...draft, title: draft.title.trim() }) }}
       onKeyDownCapture={event => {
         if (event.nativeEvent.isComposing || (event.target as Element).closest('.rich-link')) return
-        if (event.key === 'Escape') {
+        if (event.key === 'Escape' && !(event.target as Element).closest('.glass-select')?.querySelector('[aria-expanded=true]')) {
           event.preventDefault()
           event.stopPropagation()
           cancel()

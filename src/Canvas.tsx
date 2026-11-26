@@ -3,7 +3,7 @@ import { ArrowDownToLine, ArrowUpToLine, Copy, CopyPlus, Group, Lock, Maximize, 
 import { CanvasCard } from './Cards'
 import { canGroupSelection, cloneObjects, destination, groupCards, indexCards, isContainer, placeCards, removeCards, rootsOf, visibleCards, withDescendants, type Placement } from './organization'
 import { cloneBoardBranches } from './boardHierarchy'
-import { ArtControls, Graphic } from './Artwork'
+import { ArtControls, Graphic } from './ArtworkView'
 import { artworkCard, defaultInk, inkHit, isArtTool, type ArtSettings, type ArtTool } from './artwork'
 import { DynamicDock, type Tool } from './DynamicDock'
 import { CardActions } from './CardActions'

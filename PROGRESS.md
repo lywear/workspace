@@ -1,3 +1,24 @@
+# Workspace 0.5
+
+## Plan
+
+1. Tool settings, shared selection menus and Windows compatibility.
+2. Local media, image editing and link previews.
+3. Productivity tools.
+4. Export, backup, restore and preferences.
+
+## Stage 1
+
+- Added a shared spring-driven Glass Select for drawing, image and text formatting controls. Dock highlights stay active while settings suppress the text hints.
+- Settings can dock below the sidebar, below the top bar or above the dock. The preference persists locally. Drag previews, keyboard placement, reduced motion and short-window fallback are available.
+- Renamed the React artwork module to `ArtworkView.tsx`, added a case-insensitive path check and a Windows/Linux build workflow, and set the package version to 0.5.0.
+
+TypeScript/Vite build, path check and Chromium scenarios passed. Scenarios covered three placements, persistence through reload and resize, menus facing toward open space, keyboard navigation, sidebar expansion and reduced motion. Windows CI runs on the GitHub workflow.
+
+## Next
+
+Stage 2 starts with local video, audio and PDF cards, then visual image editing and link previews.
+
 # Workspace 0.4
 
 ## Plan

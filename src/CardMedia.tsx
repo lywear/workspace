@@ -2,6 +2,12 @@ import { useId, useState } from 'react'
 import { Download, RotateCcw, RotateCw } from 'lucide-react'
 import type { ImageView } from './model'
 import { useImage } from './useImage'
+import { GlassSelect, type SelectOption } from './GlassSelect'
+
+const ratios: SelectOption<ImageView['ratio']>[] = [
+  { value: 'original', label: 'Исходные пропорции' }, { value: '1:1', label: '1:1' },
+  { value: '4:3', label: '4:3' }, { value: '16:9', label: '16:9' }, { value: '3:4', label: '3:4' },
+]
 
 const initialView: ImageView = { turn: 0, ratio: 'original', top: 0, right: 0, bottom: 0, left: 0 }
 const sides = { top: 'Сверху', right: 'Справа', bottom: 'Снизу', left: 'Слева' } as const
@@ -80,10 +86,7 @@ export function ImageControls({ value, change }: { value?: ImageView; change: (v
     <div className="image-transform-row">
       <button type="button" className="icon-button" aria-label="Повернуть влево" onClick={() => rotate(-90)}><RotateCcw size={15} /></button>
       <button type="button" className="icon-button" aria-label="Повернуть вправо" onClick={() => rotate(90)}><RotateCw size={15} /></button>
-      <select aria-label="Пропорции изображения" value={view.ratio} onChange={event => change({ ...view, ratio: event.target.value as ImageView['ratio'] })}>
-        <option value="original">Исходные пропорции</option>
-        {['1:1', '4:3', '16:9', '3:4'].map(ratio => <option key={ratio}>{ratio}</option>)}
-      </select>
+      <GlassSelect label="Пропорции изображения" value={view.ratio} options={ratios} change={ratio => change({ ...view, ratio })} />
     </div>
     <fieldset className="crop-fields">
       <legend>Обрезка, %</legend>

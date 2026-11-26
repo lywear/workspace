@@ -21,6 +21,10 @@ Hover opens the panel, and pointer exit gives a 200 ms grace period before closi
 
 The dock groups navigation, card creation, drawing, organization, connections and undo/redo. The add menu opens from its trigger and groups text, materials, organization and color. Notes, stickies, checklists, links and tables start an inline draft. Image and attachment actions open the system file picker.
 
+Tool settings can dock above the toolbar, below the top bar, or vertically below the sidebar. Their grip follows the pointer and previews the destination. The placement springs settle independently from canvas movement. A narrow workspace falls back to the bottom position and retains the user's preferred edge. Opening settings suppresses the toolbar's text hints while preserving its button highlight.
+
+Option menus share Glass Select. The popup follows the trigger and opens toward available space. The selected option has a checkmark, and the shared vertical Morph highlight follows pointer or keyboard focus. Escape closes the list and returns focus to the trigger.
+
 A single selected card has a screen-space action bar. It stays within the visible workspace and releases input during a drag. Notes, sticky notes and checklists support muted color presets. Images and links retain their original surfaces.
 
 ## Organization

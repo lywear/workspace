@@ -4,6 +4,7 @@ import StarterKit from '@tiptap/starter-kit'
 import { Color, TextStyle } from '@tiptap/extension-text-style'
 import { Bold, Braces, Italic, Link2, List, ListOrdered, Quote, Underline } from 'lucide-react'
 import { safeUrl } from './model'
+import { GlassSelect } from './GlassSelect'
 
 const extensions = [StarterKit.configure({ heading: { levels: [2, 3] }, link: { openOnClick: false } }), TextStyle, Color]
 
@@ -53,13 +54,11 @@ export default function RichEditor({ value, onChange, autofocus = false }: {
 
   return <div className="rich-editor">
     <div className="rich-toolbar" aria-label="Форматирование текста">
-      <select aria-label="Стиль абзаца" value={active.heading} onChange={event => {
+      <GlassSelect label="Стиль абзаца" value={active.heading} options={[{ value: '0', label: 'Абзац' }, { value: '2', label: 'Заголовок' }, { value: '3', label: 'Подзаголовок' }]} change={value => {
         const chain = editor.chain().focus()
-        if (event.target.value === '0') chain.setParagraph().run()
-        else chain.setHeading({ level: event.target.value === '2' ? 2 : 3 }).run()
-      }}>
-        <option value="0">Абзац</option><option value="2">Заголовок</option><option value="3">Подзаголовок</option>
-      </select>
+        if (value === '0') chain.setParagraph().run()
+        else chain.setHeading({ level: value === '2' ? 2 : 3 }).run()
+      }} />
       {actions.map(({ title, icon: Icon, active, action }) => <button key={title} type="button" className="icon-button" title={title} aria-label={title} aria-pressed={active}
         onMouseDown={event => event.preventDefault()} onClick={action}><Icon size={15} /></button>)}
       <input type="color" title="Цвет текста" aria-label="Цвет текста" value={/^#[\da-f]{6}$/i.test(active.color ?? '') ? active.color : '#e3e3e3'}
