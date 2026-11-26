@@ -23,9 +23,18 @@ TypeScript/Vite build, path check and Chromium scenarios passed. Scenarios cover
 
 The build and Chromium scenarios passed. Covered native picking, drops, playback and seeking, lazy PDF loading, page navigation and zoom, exact source bytes, crop and rotation, annotation editing, undo/redo, reload, and both outcomes of the metadata request using controlled browser fixtures.
 
+## Stage 3
+
+- Added global search, keyboard navigation and a shortcut reference. Search includes board names, note and document text, table cells, file names and the beginning of text attachments. Choosing a result reveals cards inside collapsed columns.
+- Added alignment, distribution and optional snapping to nearby centers and edges. Alt bypasses snapping during a drag.
+- Linked notes keep one canonical source in IndexedDB. Copy a note as linked from its card menu and paste it on another board. Local history restores shared content without replacing newer edits from another board.
+- Added two starter templates and custom templates that preserve an independent snapshot, including nested boards.
+
+The build and Chromium scenarios passed. Covered cross-board navigation, text attachment and table search, column reveal, guides and snap settings, alignment and distribution, canonical storage for linked copies, undo/redo, reload, and board creation from both template types.
+
 ## Next
 
-Stage 3 starts with global search, shortcuts, selection layout and snapping, followed by linked notes and templates.
+Stage 4 starts with versioned workspace archives and restores that preserve existing data, followed by board and selection export and application settings.
 
 # Workspace 0.4
 

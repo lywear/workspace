@@ -167,7 +167,7 @@ export function cloneObjects(cards: Card[], connections: Board['connections'], i
   const newIds = new Map([...selected].map(id => [id, uid()]))
   return {
     cards: cards.filter(card => selected.has(card.id)).map(card => ({
-      ...card, id: newIds.get(card.id)!, x: card.x + offset, y: card.y + yOffset, locked: false,
+      ...card, id: newIds.get(card.id)!, x: card.x + offset, y: card.y + yOffset, locked: false, linkedNoteId: undefined,
       parentId: card.parentId ? newIds.get(card.parentId) : undefined,
       tasks: card.tasks?.map(task => ({ ...task, id: uid() })),
     })),

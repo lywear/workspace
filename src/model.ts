@@ -11,7 +11,7 @@ export type TableData = { columns: { id: string; width: number }[]; rows: { id: 
 export type Card = {
   id: string; kind: Kind; x: number; y: number; w: number; h: number
   art?: Artwork; swatches?: string[]; attachment?: File; imageView?: ImageView; imageAnnotations?: ImageAnnotation[]; linkPreview?: LinkPreview; richText?: JSONContent; table?: TableData
-  parentId?: string; order?: number; collapsed?: boolean; locked?: boolean; boardId?: string
+  linkedNoteId?: string; parentId?: string; order?: number; collapsed?: boolean; locked?: boolean; boardId?: string
   title: string; body: string; tone?: CardTone; tasks?: Task[]; image?: Blob | string; url?: string
 }
 export type PortSide = 'top' | 'right' | 'bottom' | 'left'

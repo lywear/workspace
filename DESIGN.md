@@ -54,3 +54,9 @@ Image drops are placed at the drop point. Clipboard images, URLs and text are pl
 The sidebar width, label cascade and navigation highlight adapt [Sidebar Collapse](https://designbookmark.com/motion-src/sidebar-collapse/index.html). Labels follow the current spring width, and rows and controls keep their anchors throughout a reversal. A single vertical highlight follows pointer or keyboard focus and returns to the active row. It shares the leading and trailing spring pairs of Morph Tooltip with the add menu. The active row keeps its own marker. The toolbar uses one [Morph Tooltip](https://designbookmark.com/motion-src/morph-tooltip/index.html) with independent leading and trailing springs, directional labels and a sprung tail. The add menu and contextual actions use an interruptible spring for opacity and transform.
 
 [DesignBookmark’s shared integrator](https://designbookmark.com/motion-src/shared/motion.js) and the component stiffness and damping values are retained. Motion updates DOM styles directly and stops at rest. With reduced motion, spring targets are applied immediately.
+
+## Productivity
+
+Search is available from the top bar and with Ctrl or Command plus K. Results show the card type, board and a short excerpt. Selecting a card centers it and opens the enclosing column when needed. The shortcuts dialog keeps canvas commands discoverable without intercepting typing.
+
+During object movement, show a thin guide between aligned edges or centers. Hold Alt to move freely, or turn off snapping in the board menu. Multi-selection actions offer alignment and equal spacing. Linked note instances share title and text while retaining their own placement and styling. Saving a board as a template captures a reusable, independent snapshot.

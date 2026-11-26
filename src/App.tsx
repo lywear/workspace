@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Archive, Boxes, ChevronRight, CircleCheck, CircleAlert, Clapperboard, Ellipsis, FolderKanban, GraduationCap, House, Inbox, LoaderCircle, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { Archive, Boxes, Check, ChevronRight, CircleCheck, CircleAlert, Clapperboard, Ellipsis, FolderKanban, GraduationCap, House, Inbox, Keyboard, Layers3, LoaderCircle, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
 import Canvas from './Canvas'
 import { BoardPreview } from './BoardPreview'
 import { FloatingSidebar } from './FloatingSidebar'
@@ -7,6 +7,11 @@ import { colors, uid, type Board, type Camera } from './model'
 import { layoutCards, removeCards } from './organization'
 import { ancestorsOf, boardParents, rootBoards } from './boardHierarchy'
 import { loadWorkspace, saveBoardCamera, saveWorkspace } from './storage'
+import { SearchDialog, ShortcutsDialog } from './ProductivityDialogs'
+import { readSnap, writeSnap } from './preferences'
+import { GlassSelect } from './GlassSelect'
+import { fromTemplate, saveTemplate, starterTemplates, type BoardTemplate } from './templates'
+import { contentMatches, resolveNotes, stripSharedContent, type NoteChange, type NoteContent, type SharedNotes } from './sharedNotes'
 
 const sections = [
   { id: 'home', title: 'Главная', icon: House, description: '' },
@@ -16,11 +21,16 @@ const sections = [
   { id: 'sandbox', title: 'Песочница', icon: Boxes, description: 'Интерактивные доски для свободной работы.' },
   { id: 'library', title: 'Библиотека', icon: Archive, description: 'Место для полезных материалов и ссылок.' },
 ] as const
-type History = { past: Board[]; future: Board[] }
-type BoardDialog = { type: 'create' } | { type: 'rename' | 'delete'; board: Board }
+type SourcePatch = { id: string; expected: NoteContent; restore: NoteContent }
+type HistoryFrame = { board: Board; source?: SourcePatch }
+type History = { past: HistoryFrame[]; future: HistoryFrame[] }
+type BoardDialog = { type: 'create' } | { type: 'rename' | 'delete' | 'template'; board: Board }
 
 export default function App() {
   const [boards, setBoards] = useState<Board[]>([])
+  const [templates, setTemplates] = useState<BoardTemplate[]>([])
+  const [sharedNotes, setSharedNotes] = useState<SharedNotes>({})
+  const noteStore = useRef(sharedNotes)
   const [active, setActive] = useState('')
   const [loaded, setLoaded] = useState(false)
   const [saveState, setSaveState] = useState<'saving' | 'saved' | 'error'>('saving')
@@ -32,17 +42,23 @@ export default function App() {
   const removedBoards = useRef(new Set<string>())
   const [boardMenu, setBoardMenu] = useState<'sidebar' | 'topbar' | false>(false)
   const [dialog, setDialog] = useState<BoardDialog>()
+  const [panel, setPanel] = useState<'search' | 'shortcuts'>()
+  const [snapObjects, setSnapObjects] = useState(readSnap)
+  const [jump, setJump] = useState<{ boardId: string; cardId: string; revision: number }>()
+  const jumpRevision = useRef(0)
   const sidebarMenuTrigger = useRef<HTMLButtonElement>(null)
   const firstBoardAction = useRef<HTMLButtonElement>(null)
   const histories = useRef(new Map<string, History>())
   const lastSaved = useRef(0)
-  const byId = useMemo(() => new Map(boards.map(item => [item.id, item])), [boards])
+  const rawById = useMemo(() => new Map(boards.map(item => [item.id, item])), [boards])
+  const viewBoards = useMemo(() => resolveNotes(boards, sharedNotes), [boards, sharedNotes])
+  const byId = useMemo(() => new Map(viewBoards.map(item => [item.id, item])), [viewBoards])
   const parents = useMemo(() => boardParents(boards), [boards])
   const roots = useMemo(() => rootBoards(boards, parents), [boards, parents])
   const board = byId.get(active)
   const ancestors = board ? ancestorsOf(board.id, parents) : []
-  const latestBoard = useRef(board)
-  latestBoard.current = board
+  const latestBoard = useRef(rawById.get(active))
+  latestBoard.current = rawById.get(active)
   const history = histories.current.get(active)
   const section = sections.find(item => item.id === active)
 
@@ -52,6 +68,9 @@ export default function App() {
     loadWorkspace().then(workspace => {
       cameras.current = workspace.cameras
       setBoards(workspace.boards)
+      setTemplates(workspace.templates ?? [])
+      noteStore.current = workspace.sharedNotes ?? {}
+      setSharedNotes(noteStore.current)
       setActive(workspace.active)
       setLoaded(true)
     }).catch(() => {
@@ -64,13 +83,13 @@ export default function App() {
     const version = ++lastSaved.current
     setSaveState('saving')
     const removed = [...removedBoards.current]
-    saveWorkspace({ boards, active }, removed).then(() => {
+    saveWorkspace({ boards, active, sharedNotes, templates }, removed).then(() => {
       for (const id of removed) removedBoards.current.delete(id)
       if (lastSaved.current === version) setSaveState('saved')
     }).catch(() => {
       if (lastSaved.current === version) setSaveState('error')
     })
-  }, [boards, active, loaded, retry])
+  }, [boards, active, loaded, retry, sharedNotes, templates])
 
   useEffect(() => {
     if (!boardMenu) {
@@ -87,9 +106,35 @@ export default function App() {
     return () => window.removeEventListener('keydown', close)
   }, [boardMenu])
 
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (!loaded || event.defaultPrevented || event.isComposing || document.querySelector('dialog[open], .glass-list:popover-open')) return
+      const element = event.target
+      if (element instanceof HTMLElement && element.closest('input, textarea, [contenteditable]')) return
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.code === 'KeyK') {
+        event.preventDefault()
+        setBoardMenu(false)
+        setPanel('search')
+      } else if (!event.ctrlKey && !event.metaKey && !event.altKey && (event.key === '?' || event.shiftKey && event.code === 'Slash')) {
+        event.preventDefault()
+        setBoardMenu(false)
+        setPanel('shortcuts')
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [loaded])
+
+  function toggleSnap() {
+    const next = !snapObjects
+    setSnapObjects(next)
+    writeSnap(next)
+  }
+
   function navigate(destination: string) {
     if (!loaded) return
     setBoardMenu(false)
+    setJump(undefined)
     if (destination === 'sandbox') {
       if (board) return
       const recent = [...roots].sort((a, b) => b.updated - a.updated)[0]
@@ -116,15 +161,24 @@ export default function App() {
     })
   }
 
-  function apply(change: (current: Board) => Board, additions?: Board[], target = latestBoard.current) {
+  function setNote({ id, value }: NoteChange) {
+    noteStore.current = { ...noteStore.current, [id]: value }
+    setSharedNotes(noteStore.current)
+  }
+
+  function apply(change: (current: Board) => Board, additions?: Board[], target = latestBoard.current, note?: NoteChange) {
     if (!target) return
     const next = change(target)
-    if (next === target) return
+    const before = note && noteStore.current[note.id]
+    const changedNote = note && !contentMatches(before, note.value) ? note : undefined
+    if (next === target && !changedNote) return
+    if (changedNote) setNote(changedNote)
     const stack = histories.current.get(target.id) ?? { past: [], future: [] }
-    stack.past = [...stack.past.slice(-79), target]
+    stack.past = [...stack.past.slice(-79), { board: target,
+      source: changedNote && before ? { id: changedNote.id, expected: changedNote.value, restore: before } : undefined }]
     stack.future = []
     histories.current.set(target.id, stack)
-    const saved = { ...next, cards: layoutCards(next.cards), updated: Date.now(), nestedModified: next.nested || next.nestedModified }
+    const saved = { ...next, cards: layoutCards(stripSharedContent(next.cards)), updated: Date.now(), nestedModified: next.nested || next.nestedModified }
     if (target.id === latestBoard.current?.id) latestBoard.current = saved
     writeBoard(saved, target, additions)
   }
@@ -136,8 +190,14 @@ export default function App() {
     const target = direction === 'undo' ? history.future : history.past
     const next = source.pop()
     if (!next) return
-    target.push(current)
-    const saved = { ...current, cards: next.cards, connections: next.connections, releasedBoardIds: next.releasedBoardIds, updated: Date.now() }
+    const patch = next.source
+    let inverse: SourcePatch | undefined
+    if (patch && noteStore.current[patch.id] === patch.expected) {
+      setNote({ id: patch.id, value: patch.restore })
+      inverse = { id: patch.id, expected: patch.restore, restore: patch.expected }
+    }
+    target.push({ board: current, source: inverse })
+    const saved = { ...current, cards: next.board.cards, connections: next.board.connections, releasedBoardIds: next.board.releasedBoardIds, updated: Date.now() }
     latestBoard.current = saved
     writeBoard(saved, current)
   }
@@ -177,11 +237,24 @@ export default function App() {
     }
   }
 
-  function submitBoard(name: string) {
+  const availableTemplates = [...starterTemplates, ...templates]
+
+  function submitBoard(name: string, templateId?: string) {
     if (dialog?.type === 'create') {
-      const next: Board = { id: uid(), name, color: colors[boards.length % colors.length], updated: Date.now(), cards: [], connections: [] }
-      setBoards(current => [...current, next])
-      navigate(next.id)
+      const color = colors[boards.length % colors.length]
+      const template = availableTemplates.find(item => item.id === templateId)
+      if (template) {
+        const { board, branches } = fromTemplate(template, name, color)
+        setBoards(current => [...current, board, ...branches])
+        navigate(board.id)
+      } else {
+        const next: Board = { id: uid(), name, color, updated: Date.now(), cards: [], connections: [] }
+        setBoards(current => [...current, next])
+        navigate(next.id)
+      }
+    } else if (dialog?.type === 'template') {
+      const template = saveTemplate(dialog.board, byId, name)
+      setTemplates(current => [...current, template])
     } else if (dialog?.type === 'rename') {
       const id = dialog.board.id
       const parent = parents.get(id)
@@ -234,7 +307,7 @@ export default function App() {
               </button>
               <button className="icon-button board-more" aria-label={`Действия доски «${item.name}»`} title="Действия доски" aria-expanded={active === item.id && boardMenu === 'sidebar'} aria-controls="workspace-board-menu" onClick={event => {
                 sidebarMenuTrigger.current = event.detail === 0 ? event.currentTarget : null
-                if (active !== item.id) setActive(item.id)
+                if (active !== item.id) { setJump(undefined); setActive(item.id) }
                 setBoardMenu(active !== item.id || boardMenu !== 'sidebar' ? 'sidebar' : false)
               }}><Ellipsis size={16} /></button>
             </div>)}
@@ -257,17 +330,23 @@ export default function App() {
             {status === 'saved' ? <><CircleCheck size={15} /> Сохранено локально</> : status === 'saving' ? <><LoaderCircle size={15} /> Сохраняем…</>
               : <button onClick={retrySaving}><CircleAlert size={15} /> {loaded ? 'Повторить сохранение' : 'Повторить загрузку'}</button>}
           </div>}
+          {loaded && <div className="topbar-tools">
+            <button className="icon-button" aria-label="Поиск по Workspace" aria-keyshortcuts="Control+K Meta+K" title="Поиск (Ctrl/⌘ + K)" onClick={() => { setBoardMenu(false); setPanel('search') }}><Search size={17} /></button>
+            <button className="icon-button" aria-label="Горячие клавиши" title="Горячие клавиши (?)" onClick={() => { setBoardMenu(false); setPanel('shortcuts') }}><Keyboard size={17} /></button>
+          </div>}
           {board && <><span className="topbar-divider" /><button className="icon-button board-settings" aria-label="Меню доски" title="Меню доски" aria-expanded={Boolean(boardMenu)} onClick={() => setBoardMenu(boardMenu ? false : 'topbar')}><Ellipsis size={20} /></button></>}
           {boardMenu && board && <>
             <button className="dismiss-menu" aria-label="Закрыть меню доски" onClick={() => setBoardMenu(false)} />
             <div className="popover board-menu" id="workspace-board-menu">
               <button ref={firstBoardAction} onClick={() => { setDialog({ type: 'rename', board }); setBoardMenu(false) }}><Pencil size={16} /> Переименовать</button>
+              <button type="button" role="menuitemcheckbox" aria-checked={snapObjects} onClick={toggleSnap}><span className="menu-check" aria-hidden="true">{snapObjects && <Check size={12} />}</span>Привязка объектов</button>
+              <button onClick={() => { setDialog({ type: 'template', board }); setBoardMenu(false) }}><Layers3 size={16} /> Сохранить как шаблон</button>
               <button className="danger-text" onClick={() => { setDialog({ type: 'delete', board }); setBoardMenu(false) }}><Trash2 size={16} /> Удалить доску</button>
             </div>
           </>}
         </div>
       </header>
-      {board ? <Canvas key={board.id} board={board} boards={byId} openBoard={navigate} initialCamera={cameras.current.get(board.id) ?? board.camera} apply={apply} storeCamera={camera => storeCamera(board.id, camera)}
+      {board ? <Canvas key={board.id} board={board} boards={byId} openBoard={navigate} initialCamera={cameras.current.get(board.id) ?? board.camera} snapObjects={snapObjects} focusRequest={jump?.boardId === board.id ? jump : undefined} apply={(change, additions, note) => apply(change, additions, undefined, note)} storeCamera={camera => storeCamera(board.id, camera)}
         undo={() => restore('undo')} redo={() => restore('redo')} canUndo={Boolean(history?.past.length)} canRedo={Boolean(history?.future.length)} />
         : active === 'home' ? <Home boards={roots} navigate={navigate} create={() => setDialog({ type: 'create' })} />
           : loaded && <div className="placeholder">
@@ -276,7 +355,14 @@ export default function App() {
             {active === 'sandbox' ? <button className="button primary" onClick={() => setDialog({ type: 'create' })}><Plus size={16} /> Новая доска</button> : <span className="placeholder-tag">В разработке</span>}
           </div>}
     </main>
-    {dialog && <BoardForm value={dialog} onClose={() => setDialog(undefined)} onSubmit={submitBoard} />}
+    {panel === 'search' && <SearchDialog boards={viewBoards} close={() => setPanel(undefined)} open={(boardId, cardId) => {
+      setPanel(undefined)
+      navigate(boardId)
+      if (cardId) setJump({ boardId, cardId, revision: ++jumpRevision.current })
+      else setJump(undefined)
+    }} />}
+    {panel === 'shortcuts' && <ShortcutsDialog close={() => setPanel(undefined)} />}
+    {dialog && <BoardForm value={dialog} templates={availableTemplates} onClose={() => setDialog(undefined)} onSubmit={submitBoard} />}
   </div>
 }
 
@@ -298,17 +384,27 @@ function Home({ boards, navigate, create }: { boards: Board[]; navigate: (id: st
   </div>
 }
 
-function BoardForm({ value, onClose, onSubmit }: { value: BoardDialog; onClose: () => void; onSubmit: (name: string) => void }) {
+function BoardForm({ value, templates, onClose, onSubmit }: {
+  value: BoardDialog; templates: BoardTemplate[]; onClose: () => void; onSubmit: (name: string, templateId?: string) => void
+}) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const [name, setName] = useState(value.type === 'rename' ? value.board.name : '')
-  const title = value.type === 'create' ? 'Новая доска' : value.type === 'rename' ? 'Переименовать доску' : 'Удалить доску'
+  const [name, setName] = useState(value.type === 'rename' || value.type === 'template' ? value.board.name : '')
+  const [template, setTemplate] = useState('blank')
+  const title = value.type === 'create' ? 'Новая доска' : value.type === 'rename' ? 'Переименовать доску' : value.type === 'template' ? 'Сохранить как шаблон' : 'Удалить доску'
   useEffect(() => { dialog.current?.showModal() }, [])
   return <dialog ref={dialog} className="dialog" onCancel={event => { event.preventDefault(); onClose() }}>
-    <form onSubmit={event => { event.preventDefault(); if (value.type === 'delete' || name.trim()) onSubmit(name.trim()) }}>
+    <form onSubmit={event => { event.preventDefault(); if (value.type === 'delete' || name.trim()) onSubmit(name.trim(), template) }}>
       <div className="dialog-heading"><FolderKanban size={19} /><h2>{title}</h2><button type="button" className="icon-button" onClick={onClose} aria-label="Закрыть"><X size={17} /></button></div>
       {value.type === 'delete' ? <p className="muted">Доска «{value.board.name}» будет удалена из текущего пространства. Вложенные доски сохранятся в списке досок.</p>
         : <label className="field">Название<input autoFocus required maxLength={80} value={name} placeholder="Название доски" onChange={event => setName(event.target.value)} /></label>}
-      <footer className="dialog-footer"><button type="button" className="button" onClick={onClose}>Отмена</button><button type="submit" className={`button ${value.type === 'delete' ? 'danger' : 'primary'}`}>{value.type === 'create' ? 'Создать' : value.type === 'rename' ? 'Сохранить' : 'Удалить'}</button></footer>
+      {value.type === 'create' && <div className="field">Шаблон
+        <GlassSelect label="Шаблон доски" value={template} options={[{ value: 'blank', label: 'Пустая доска' }, ...templates.map(item => ({ value: item.id, label: item.name }))]}
+          change={id => {
+            setTemplate(id)
+            if (!name.trim()) setName(templates.find(item => item.id === id)?.name ?? '')
+          }} />
+      </div>}
+      <footer className="dialog-footer"><button type="button" className="button" onClick={onClose}>Отмена</button><button type="submit" className={`button ${value.type === 'delete' ? 'danger' : 'primary'}`}>{value.type === 'create' ? 'Создать' : value.type === 'delete' ? 'Удалить' : 'Сохранить'}</button></footer>
     </form>
   </dialog>
 }

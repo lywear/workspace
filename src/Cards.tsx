@@ -1,5 +1,5 @@
 import { useRef, type PointerEvent } from 'react'
-import { ArrowUpRight, Check, ChevronDown, ChevronRight, Expand, ImagePlus, Lock } from 'lucide-react'
+import { ArrowUpRight, Check, ChevronDown, ChevronRight, Expand, ImagePlus, Link2, Lock } from 'lucide-react'
 import { kinds, safeUrl, type Board, type Card } from './model'
 import { kindIcons } from './icons'
 import { Graphic } from './ArtworkView'
@@ -58,6 +58,7 @@ export function CanvasCard({ card, selected, connecting, edit, nested, erasing, 
         else onEdit(fieldAt(event.target) ?? lastField.current)
       }} aria-label={title}>
       {!card.art && <header className="card-kicker"><Icon size={14} /><span>{isContainer(card) && !edit ? card.title || kinds[card.kind] : kinds[card.kind]}</span>
+        {card.linkedNoteId && <Link2 size={13} aria-label="Связанная заметка" />}
         {card.locked && <Lock size={12} aria-label="Позиция заблокирована" />}
         {isContainer(card) && childCount !== undefined && <small>{childCount}</small>}
         {onToggle && !edit && <button type="button" className="container-toggle" aria-label={card.collapsed ? 'Раскрыть колонку' : 'Свернуть колонку'} aria-expanded={!card.collapsed}
@@ -71,7 +72,7 @@ export function CanvasCard({ card, selected, connecting, edit, nested, erasing, 
           ? <CardImage className="card-media" source={source} annotations={card.imageAnnotations} view={card.imageView} alt={card.title || 'Изображение на доске'} />
           : <div className="card-media image-empty"><ImagePlus size={27} /></div>)}
         {(card.kind === 'video' || card.kind === 'audio') && card.attachment && <MediaPlayer key={card.attachment.name} file={card.attachment} video={card.kind === 'video'} />}
-        {linkImage && <img className="link-preview-image" src={linkImage} alt="" loading="lazy" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true }} />}
+        {linkImage && <img key={linkImage} className="link-preview-image" src={linkImage} alt="" loading="lazy" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true }} />}
         <div className="card-content">
           {card.kind === 'link' && <div className="link-symbol"><Icon size={19} /></div>}
           <div className="card-copy">

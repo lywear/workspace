@@ -1,6 +1,9 @@
 import { demo, type Board, type Camera } from './model'
 
-type Workspace = { boards: Board[]; active: string }
+import type { SharedNotes } from './sharedNotes'
+import type { BoardTemplate } from './templates'
+
+export type Workspace = { boards: Board[]; active: string; sharedNotes?: SharedNotes; templates?: BoardTemplate[] }
 const workspaceKey = 'local'
 const cameraKey = (id: string) => `camera:${id}`
 let dbPromise: Promise<IDBDatabase> | undefined
