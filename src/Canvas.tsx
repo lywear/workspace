@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
-import { ChevronDown, Hand, Link2, Maximize, Minus, MousePointer2, Plus, Redo2, ScanLine, Undo2, X } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type RefObject } from 'react'
+import { Maximize, Minus, Plus, ScanLine, X } from 'lucide-react'
 import { CanvasCard, CardEditor } from './Cards'
-import { MorphToolbar } from './MorphToolbar'
+import { DynamicDock } from './DynamicDock'
+import { CardActions } from './CardActions'
 import { bounds, edgePath, fit } from './geometry'
-import { kindIcons } from './icons'
-import { kinds, newCard, uid, type Board, type Camera, type Card, type Kind } from './model'
+import { newCard, uid, type Board, type Camera, type Card, type Kind } from './model'
 
 function mergeCards(cards: Card[], changed: Card[]) {
   const byId = new Map(changed.map(card => [card.id, card]))
@@ -28,17 +28,32 @@ type Gesture =
   | { type: 'move' | 'resize'; start: Point; cards: Card[] }
 
 type Props = {
-  board: Board; apply: (board: Board) => void; storeCamera: (camera: Camera) => void
+  board: Board; initialCamera?: Camera; apply: (board: Board) => void; storeCamera: (camera: Camera) => void
   undo: () => void; redo: () => void; canUndo: boolean; canRedo: boolean
 }
 
-const ico = 18
+function zoomAt(previous: Camera, factor: number, point: Point): Camera {
+  const scale = Math.max(.12, Math.min(3, previous.scale * factor))
+  const ratio = scale / previous.scale
+  return { x: point.x - (point.x - previous.x) * ratio, y: point.y - (point.y - previous.y) * ratio, scale }
+}
 
-export default function Canvas({ board, apply, storeCamera, undo, redo, canUndo, canRedo }: Props) {
+function sameCamera(a: Camera, b: Camera) {
+  return a.x === b.x && a.y === b.y && a.scale === b.scale
+}
+
+export default function Canvas({ board, initialCamera, apply, storeCamera, undo, redo, canUndo, canRedo }: Props) {
   const surface = useRef<HTMLDivElement>(null)
-  const [camera, setCamera] = useState<Camera>(board.camera ?? { x: 0, y: 0, scale: 1 })
-  const cameraRef = useRef(camera)
+  const cameraRef = useRef<Camera>(initialCamera ?? { x: 0, y: 0, scale: 1 })
+  const world = useRef<HTMLDivElement>(null)
+  const grid = useRef<HTMLDivElement>(null)
+  const lastGridSize = useRef(0)
+  const zoomReadout = useRef<HTMLSpanElement>(null)
+  const paintMiniMap = useRef<(camera: Camera) => void>(null)
+  const paintCardActions = useRef<(camera: Camera) => void>(null)
   const cameraTimer = useRef<number | undefined>(undefined)
+  const wheelFrame = useRef<number | undefined>(undefined)
+  const wheelRect = useRef<DOMRect | undefined>(undefined)
   const storeRef = useRef(storeCamera)
   storeRef.current = storeCamera
   const pendingCamera = useRef<Camera | undefined>(undefined)
@@ -61,29 +76,55 @@ export default function Canvas({ board, apply, storeCamera, undo, redo, canUndo,
 
   const flushCamera = useCallback(() => {
     window.clearTimeout(cameraTimer.current)
-    surface.current?.classList.remove('camera-busy')
     if (pendingCamera.current) {
       storeRef.current(pendingCamera.current)
       pendingCamera.current = undefined
     }
   }, [])
 
-  const updateCamera = useCallback((value: Camera, persist = true) => {
-    cameraRef.current = value
-    setCamera(value)
-    if (persist) {
-      pendingCamera.current = value
-      window.clearTimeout(cameraTimer.current)
-      cameraTimer.current = window.setTimeout(flushCamera, 120)
-    }
+  const scheduleCameraSave = useCallback(() => {
+    window.clearTimeout(cameraTimer.current)
+    cameraTimer.current = window.setTimeout(flushCamera, 280)
   }, [flushCamera])
+
+  // Camera gestures update presentation layers without rendering the board or dock.
+  const paintCamera = useCallback((value: Camera) => {
+    const step = 22 * value.scale * (value.scale < .45 ? 3 : 1)
+    const offset = (coordinate: number) => ((coordinate % step) + step) % step - step
+    world.current!.style.transform = `translate(${value.x}px, ${value.y}px) scale(${value.scale})`
+    const layer = grid.current!.style
+    if (lastGridSize.current !== step) {
+      layer.right = layer.bottom = `${-step}px`
+      layer.backgroundSize = `${step}px ${step}px`
+      lastGridSize.current = step
+    }
+    layer.transform = `translate(${offset(value.x)}px, ${offset(value.y)}px)`
+    const zoom = `${Math.round(value.scale * 100)}%`
+    if (zoomReadout.current?.textContent !== zoom) zoomReadout.current!.textContent = zoom
+    paintMiniMap.current?.(value)
+    paintCardActions.current?.(value)
+  }, [])
+
+  const updateCamera = useCallback((value: Camera) => {
+    if (sameCamera(value, cameraRef.current)) return
+    if (wheelFrame.current !== undefined) {
+      window.cancelAnimationFrame(wheelFrame.current)
+      wheelFrame.current = undefined
+      wheelRect.current = undefined
+    }
+    cameraRef.current = value
+    paintCamera(value)
+    pendingCamera.current = value
+    scheduleCameraSave()
+  }, [paintCamera, scheduleCameraSave])
 
   useLayoutEffect(() => {
     const node = surface.current!
     const measure = () => ({ w: node.clientWidth, h: node.clientHeight })
     const { w, h } = measure()
     setSize({ w, h })
-    if (!board.camera) updateCamera(fit(board.cards, w, h), false)
+    if (!initialCamera) cameraRef.current = fit(board.cards, w, h)
+    paintCamera(cameraRef.current)
     const observer = new ResizeObserver(() => {
       const next = measure()
       setSize(previous => {
@@ -94,7 +135,7 @@ export default function Canvas({ board, apply, storeCamera, undo, redo, canUndo,
     observer.observe(node)
     const onHide = () => { if (document.visibilityState === 'hidden') flushCamera() }
     document.addEventListener('visibilitychange', onHide)
-    return () => { observer.disconnect(); window.cancelAnimationFrame(movementFrame.current ?? 0); document.removeEventListener('visibilitychange', onHide); flushCamera() }
+    return () => { observer.disconnect(); window.cancelAnimationFrame(movementFrame.current ?? 0); window.cancelAnimationFrame(wheelFrame.current ?? 0); document.removeEventListener('visibilitychange', onHide); flushCamera() }
     // Canvas mounts for each board.
   }, [])
 
@@ -103,29 +144,40 @@ export default function Canvas({ board, apply, storeCamera, undo, redo, canUndo,
     return { x: event.clientX - box.left, y: event.clientY - box.top }
   }
 
-  const zoom = useCallback((factor: number, point: Point) => {
-    const previous = cameraRef.current
-    const scale = Math.max(.12, Math.min(3, previous.scale * factor))
-    const ratio = scale / previous.scale
-    updateCamera({ x: point.x - (point.x - previous.x) * ratio, y: point.y - (point.y - previous.y) * ratio, scale })
-  }, [updateCamera])
+  const zoom = (factor: number, point: Point) => updateCamera(zoomAt(cameraRef.current, factor, point))
 
   useEffect(() => {
     const node = surface.current!
     const scroll = (event: WheelEvent) => {
       if ((event.target as Element).closest('[data-overlay]')) return
       event.preventDefault()
-      if (!node.classList.contains('camera-busy')) node.classList.add('camera-busy')
-      if (event.ctrlKey || event.metaKey) zoom(Math.exp(-event.deltaY * .005), relative(event))
-      else {
-        const previous = cameraRef.current
-        const factor = event.deltaMode === 1 ? 16 : 1
-        updateCamera({ ...previous, x: previous.x - (event.deltaX || (event.shiftKey ? event.deltaY : 0)) * factor, y: previous.y - (event.shiftKey ? 0 : event.deltaY) * factor })
+      const previous = cameraRef.current
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? node.clientHeight : 1
+      let next: Camera
+      if (event.ctrlKey || event.metaKey) {
+        const rect = wheelRect.current ??= node.getBoundingClientRect()
+        next = zoomAt(previous, Math.exp(-event.deltaY * unit * .005), { x: event.clientX - rect.left, y: event.clientY - rect.top })
+      } else next = {
+        ...previous,
+        x: previous.x - (event.deltaX || (event.shiftKey ? event.deltaY : 0)) * unit,
+        y: previous.y - (event.shiftKey ? 0 : event.deltaY) * unit,
       }
+      if (sameCamera(previous, next)) return
+      // Preserve every delta and zoom anchor, but paint the last camera of the frame.
+      cameraRef.current = next
+      pendingCamera.current = next
+      if (wheelFrame.current !== undefined) return
+      window.clearTimeout(cameraTimer.current)
+      wheelFrame.current = window.requestAnimationFrame(() => {
+        wheelFrame.current = undefined
+        wheelRect.current = undefined
+        paintCamera(cameraRef.current)
+        if (pendingCamera.current) scheduleCameraSave()
+      })
     }
     node.addEventListener('wheel', scroll, { passive: false })
     return () => node.removeEventListener('wheel', scroll)
-  }, [updateCamera, zoom])
+  }, [paintCamera, scheduleCameraSave])
 
   function chooseTool(next: typeof tool) {
     setTool(next)
@@ -298,10 +350,22 @@ export default function Canvas({ board, apply, storeCamera, undo, redo, canUndo,
 
   const cards = useMemo(() => preview ? mergeCards(board.cards, preview) : board.cards, [board.cards, preview])
   const edges = useMemo(() => getEdges(cards, board.connections), [cards, board.connections])
-  const gridSize = 22 * camera.scale * (camera.scale < .45 ? 3 : 1)
-  const gridX = ((camera.x % gridSize) + gridSize) % gridSize - gridSize
-  const gridY = ((camera.y % gridSize) + gridSize) % gridSize - gridSize
   const center = { x: size.w / 2, y: size.h / 2 }
+  const selected = selection.length === 1 ? board.cards.find(card => card.id === selection[0]) : undefined
+  const actionsAvailable = tool === 'select' && !space && !moving && !preview && !editor && !menu
+
+  function duplicate(card: Card) {
+    const view = cameraRef.current
+    const offset = 24 / view.scale
+    const copy = {
+      ...card, id: uid(),
+      x: card.x + (view.x + (card.x + card.w) * view.scale > size.w - 24 ? -offset : offset),
+      y: card.y + (view.y + (card.y + card.h) * view.scale > size.h - 24 ? -offset : offset),
+      tasks: card.tasks?.map(task => ({ ...task, id: uid() })),
+    }
+    apply({ ...board, cards: [...board.cards, copy] })
+    setSelection([copy.id])
+  }
 
   // Camera changes move the world as a whole. Its contents only change with board or tool state.
   const worldContent = useMemo(() => <>
@@ -330,7 +394,7 @@ export default function Canvas({ board, apply, storeCamera, undo, redo, canUndo,
           event.stopPropagation()
           begin(event, { type: 'resize', start: relative(event), cards: [card] })
         }}
-        onEdit={() => edit(card)} onRemove={() => remove([card.id])}
+        onEdit={() => edit(card)}
         onCheck={id => {
           if (tool === 'connect') return
           apply({ ...board, cards: board.cards.map(item => item.id === card.id ? { ...item, tasks: item.tasks?.map(task => task.id === id ? { ...task, done: !task.done } : task) } : item) })
@@ -340,11 +404,8 @@ export default function Canvas({ board, apply, storeCamera, undo, redo, canUndo,
   return <div className={`canvas${tool === 'pan' || space ? ' pan' : ''}${moving ? ' panning' : ''}${tool === 'connect' ? ' linking' : ''}`}
     ref={surface} tabIndex={0} aria-label="Полотно доски" onPointerDown={canvasPointer}
     onPointerMove={move} onPointerUp={event => finish(event)} onPointerCancel={event => finish(event, true)}>
-    <div className="canvas-grid" aria-hidden="true" style={{
-      right: -gridSize, bottom: -gridSize, backgroundSize: `${gridSize}px ${gridSize}px`,
-      transform: `translate(${gridX}px, ${gridY}px)`,
-    }} />
-    <div className="world" style={{ transform: `translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})` }}>
+    <div ref={grid} className="canvas-grid" aria-hidden="true" />
+    <div ref={world} className="world">
       {worldContent}
     </div>
     {marquee && <div className="marquee" style={{
@@ -360,27 +421,19 @@ export default function Canvas({ board, apply, storeCamera, undo, redo, canUndo,
       {connectFrom ? 'Выберите вторую карточку' : 'Выберите первую карточку'}
       <button className="icon-button" title="Выйти из режима связи" aria-label="Выйти из режима связи" onClick={() => chooseTool('select')}><X size={15} /></button>
     </div>}
-    <div className="canvas-controls" data-overlay>
-      {menu && <><button className="dismiss-menu" aria-label="Закрыть меню" onClick={() => setMenu(false)} /><div className="create-menu popover">
-        {Object.entries(kinds).map(([key, label]) => {
-          const Icon = kindIcons[key as Kind]
-          return <button key={key} onClick={() => create(key as Kind)}><Icon size={17} />{label}</button>
-        })}
-      </div></>}
-      <MorphToolbar tools={[
-        { label: 'Добавить карточку', primary: true, expanded: menu, icon: <><Plus size={19} /><ChevronDown size={12} /></>, action: () => setMenu(!menu) },
-        { label: 'Выделение', shortcut: 'V', divider: true, pressed: tool === 'select', icon: <MousePointer2 size={ico} />, action: () => chooseTool('select') },
-        { label: 'Перемещение полотна', shortcut: 'H', pressed: tool === 'pan' || space, icon: <Hand size={ico} />, action: () => chooseTool('pan') },
-        { label: 'Связать карточки', shortcut: 'C', pressed: tool === 'connect', icon: <Link2 size={19} />, action: () => chooseTool('connect') },
-        { label: 'Отменить', shortcut: 'Ctrl+Z', divider: true, disabled: !canUndo, icon: <Undo2 size={ico} />, action: undo },
-        { label: 'Повторить', shortcut: 'Ctrl+Shift+Z', disabled: !canRedo, icon: <Redo2 size={ico} />, action: redo },
-      ]} />
-    </div>
+    <CardActions card={selected} cameraRef={cameraRef} paintRef={paintCardActions} size={size} available={actionsAvailable}
+      edit={edit} duplicate={duplicate} remove={id => remove([id])}
+      recolor={(id, tone) => apply({ ...board, cards: board.cards.map(card => card.id === id ? { ...card, tone } : card) })} />
+    <DynamicDock menu={menu} setMenu={setMenu} create={create} tool={tool} temporaryPan={space} chooseTool={chooseTool}
+      undo={undo} redo={redo} canUndo={canUndo} canRedo={canRedo} viewportWidth={size.w} />
     <div className="navigation-controls" data-overlay>
-      {cards.length > 0 && <MiniMap cards={cards} edges={edges} camera={camera} size={size} onMove={point => updateCamera({ ...camera, x: center.x - point.x * camera.scale, y: center.y - point.y * camera.scale })} />}
+      {cards.length > 0 && <MiniMap cards={cards} edges={edges} cameraRef={cameraRef} paintRef={paintMiniMap} size={size} onMove={point => {
+        const camera = cameraRef.current
+        updateCamera({ ...camera, x: center.x - point.x * camera.scale, y: center.y - point.y * camera.scale })
+      }} />}
       <div className="zoom">
         <button onClick={() => zoom(1 / 1.2, center)} aria-label="Уменьшить масштаб" title="Уменьшить"><Minus size={15} /></button>
-        <button className="zoom-number" onClick={() => zoom(1 / camera.scale, center)} aria-label="Масштаб 100%" title="Масштаб 100%">{Math.round(camera.scale * 100)}%</button>
+        <button className="zoom-number" onClick={() => zoom(1 / cameraRef.current.scale, center)} aria-label="Масштаб 100%" title="Масштаб 100%"><span ref={zoomReadout} /></button>
         <button onClick={() => zoom(1.2, center)} aria-label="Увеличить масштаб" title="Увеличить"><Plus size={15} /></button>
         <i />
         <button onClick={goToFit} aria-label="Показать всю доску" title="Показать всю доску (0)"><Maximize size={15} /></button>
@@ -394,15 +447,33 @@ export default function Canvas({ board, apply, storeCamera, undo, redo, canUndo,
   </div>
 }
 
-function MiniMap({ cards, edges, camera, size, onMove }: {
-  cards: Card[]; edges: Edges; camera: Camera; size: { w: number; h: number }; onMove: (point: Point) => void
+function MiniMap({ cards, edges, cameraRef, paintRef, size, onMove }: {
+  cards: Card[]; edges: Edges; cameraRef: RefObject<Camera>; paintRef: RefObject<((camera: Camera) => void) | null>
+  size: { w: number; h: number }; onMove: (point: Point) => void
 }) {
+  const view = useRef<SVGRectElement>(null)
   const { scale, x, y } = useMemo(() => {
     const box = bounds(cards)
     const margin = Math.max(box.w, box.h) * .08
     const scale = Math.min(144 / (box.w + margin * 2), 84 / (box.h + margin * 2))
     return { scale, x: (144 - box.w * scale) / 2 - box.x * scale, y: (84 - box.h * scale) / 2 - box.y * scale }
   }, [cards])
+  useLayoutEffect(() => {
+    const viewport = view.current!
+    let previous: Camera | undefined
+    function paint(camera: Camera) {
+      if (previous?.x !== camera.x || previous.scale !== camera.scale) viewport.setAttribute('x', String(x - camera.x / camera.scale * scale))
+      if (previous?.y !== camera.y || previous.scale !== camera.scale) viewport.setAttribute('y', String(y - camera.y / camera.scale * scale))
+      if (previous?.scale !== camera.scale) {
+        viewport.setAttribute('width', String(size.w / camera.scale * scale))
+        viewport.setAttribute('height', String(size.h / camera.scale * scale))
+      }
+      previous = camera
+    }
+    paintRef.current = paint
+    paint(cameraRef.current)
+    return () => { paintRef.current = null }
+  }, [cameraRef, paintRef, scale, size, x, y])
   const mapContent = useMemo(() => <>
       {edges.map(({ id, path }) => <path key={id} d={path} transform={`translate(${x} ${y}) scale(${scale})`} fill="none" stroke="#676767" strokeWidth={1} vectorEffect="non-scaling-stroke" />)}
       {cards.map(card => <rect key={card.id} x={x + card.x * scale} y={y + card.y * scale} width={card.w * scale} height={card.h * scale} rx={2} className={card.kind === 'sticky' ? 'minimap-sticky' : 'minimap-card'} />)}
@@ -415,8 +486,7 @@ function MiniMap({ cards, edges, camera, size, onMove }: {
   }}>
     <svg viewBox="0 0 144 84" aria-hidden="true">
       {mapContent}
-      <rect x={x - camera.x / camera.scale * scale} y={y - camera.y / camera.scale * scale}
-        width={size.w / camera.scale * scale} height={size.h / camera.scale * scale} rx={2} className="minimap-view" />
+      <rect ref={view} rx={2} className="minimap-view" />
     </svg>
   </button>
 }

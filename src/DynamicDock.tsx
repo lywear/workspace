@@ -1,0 +1,75 @@
+import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from 'react'
+import { ChevronDown, Hand, ImagePlus, Link2, MousePointer2, Plus, Redo2, SquarePen, Undo2 } from 'lucide-react'
+import { kinds, type Kind } from './model'
+import { kindIcons } from './icons'
+import { clamp } from './spring'
+import { useSpringSurface } from './springSurface'
+import { MorphToolbar } from './MorphToolbar'
+
+type Tool = 'select' | 'pan' | 'connect'
+
+export function DynamicDock({ menu, setMenu, create, tool, temporaryPan, chooseTool, undo, redo, canUndo, canRedo, viewportWidth }: {
+  menu: boolean; setMenu: (open: boolean) => void; create: (kind: Kind) => void
+  tool: Tool; temporaryPan: boolean; chooseTool: (tool: Tool) => void
+  undo: () => void; redo: () => void; canUndo: boolean; canRedo: boolean; viewportWidth: number
+}) {
+  const dock = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const panel = useSpringSurface(menu)
+  const focusMenu = useRef(false)
+
+  useLayoutEffect(() => {
+    if (!menu) return
+    const space = dock.current!.parentElement!.getBoundingClientRect()
+    const anchor = trigger.current!.getBoundingClientRect()
+    const left = dock.current!.getBoundingClientRect().left
+    const panelWidth = panel.current!.offsetWidth
+    const center = anchor.left + anchor.width / 2
+    const x = clamp(center - panelWidth / 2, space.left + 8, Math.max(space.left + 8, space.right - panelWidth - 8))
+    panel.current!.style.left = `${x - left}px`
+    panel.current!.style.transformOrigin = `${center - x}px bottom`
+  }, [menu, viewportWidth, panel])
+
+  useLayoutEffect(() => {
+    if (menu && focusMenu.current) panel.current?.querySelector('button')?.focus()
+    focusMenu.current = false
+  }, [menu, panel])
+
+  useEffect(() => {
+    if (!menu) return
+    const dismiss = (event: PointerEvent) => {
+      if (event.target instanceof Node && !dock.current?.contains(event.target)) setMenu(false)
+    }
+    document.addEventListener('pointerdown', dismiss, true)
+    return () => document.removeEventListener('pointerdown', dismiss, true)
+  }, [menu, setMenu])
+
+  function handleKey(event: KeyboardEvent) {
+    if (!menu || event.key !== 'Escape') return
+    event.preventDefault()
+    setMenu(false)
+    trigger.current?.focus({ preventScroll: true })
+  }
+
+  return <div className="canvas-controls" ref={dock} data-overlay onKeyDown={handleKey}
+    onKeyDownCapture={event => {
+      if (!menu && event.target === trigger.current && (event.key === 'Enter' || event.key === ' ')) focusMenu.current = true
+    }}>
+    <div id="canvas-add-menu" className="create-menu popover spring-surface" ref={panel} aria-hidden={!menu} inert={!menu} aria-label="Тип карточки">
+      {(Object.keys(kinds) as Kind[]).map(kind => {
+        const Icon = kindIcons[kind]
+        return <button key={kind} onClick={() => create(kind)}><Icon size={17} />{kinds[kind]}</button>
+      })}
+    </div>
+    <MorphToolbar tools={[
+      { label: 'Выделение', shortcut: 'V', pressed: tool === 'select' && !temporaryPan, icon: <MousePointer2 size={18} />, action: () => chooseTool('select') },
+      { label: 'Перемещение полотна', shortcut: 'H', pressed: tool === 'pan' || temporaryPan, icon: <Hand size={18} />, action: () => chooseTool('pan') },
+      { label: 'Добавить карточку', primary: true, divider: true, expanded: menu, controls: 'canvas-add-menu', buttonRef: trigger, icon: <><Plus size={19} /><ChevronDown size={12} /></>, action: () => setMenu(!menu) },
+      { label: 'Быстрая заметка', icon: <SquarePen size={18} />, action: () => create('note') },
+      { label: 'Добавить изображение', icon: <ImagePlus size={18} />, action: () => create('image') },
+      { label: 'Связать карточки', shortcut: 'C', divider: true, pressed: tool === 'connect', icon: <Link2 size={19} />, action: () => chooseTool('connect') },
+      { label: 'Отменить', shortcut: 'Ctrl+Z', divider: true, disabled: !canUndo, icon: <Undo2 size={18} />, action: undo },
+      { label: 'Повторить', shortcut: 'Ctrl+Shift+Z', disabled: !canRedo, icon: <Redo2 size={18} />, action: redo },
+    ]} />
+  </div>
+}

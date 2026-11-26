@@ -1,10 +1,12 @@
-import { demo, type Board } from './model'
+import { demo, type Board, type Camera } from './model'
 
 type Workspace = { boards: Board[]; active: string }
+const workspaceKey = 'local'
+const cameraKey = (id: string) => `camera:${id}`
 let dbPromise: Promise<IDBDatabase> | undefined
 
 function database() {
-  dbPromise ??= new Promise((resolve, reject) => {
+  dbPromise ??= new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open('workspace-mvp', 1)
     request.onupgradeneeded = () => request.result.createObjectStore('workspace')
     request.onsuccess = () => resolve(request.result)
@@ -12,25 +14,51 @@ function database() {
   }).catch((error) => {
     dbPromise = undefined
     throw error
-  }) as Promise<IDBDatabase>
+  })
   return dbPromise
 }
 
-export async function loadWorkspace(): Promise<Workspace> {
-  const db = await database()
+function read<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
-    const request = db.transaction('workspace', 'readonly').objectStore('workspace').get('local')
-    request.onsuccess = () => resolve(request.result ?? { boards: [demo], active: demo.id })
+    request.onsuccess = () => resolve(request.result)
     request.onerror = () => reject(request.error)
   })
 }
 
-export async function saveWorkspace(workspace: Workspace): Promise<void> {
+export async function loadWorkspace(): Promise<Workspace & { cameras: Map<string, Camera> }> {
+  const db = await database()
+  const store = db.transaction('workspace', 'readonly').objectStore('workspace')
+  return new Promise((resolve, reject) => {
+    const request = store.get(workspaceKey)
+    request.onerror = () => reject(request.error)
+    request.onsuccess = () => {
+      const workspace: Workspace = request.result ?? { boards: [demo], active: demo.id }
+      const cameras = new Map<string, Camera>()
+      // Enqueue camera reads while the transaction is active on every browser.
+      Promise.all(workspace.boards.map(async board => {
+        const camera: Camera | undefined = await read(store.get(cameraKey(board.id))) ?? board.camera
+        if (camera) cameras.set(board.id, camera)
+      })).then(() => resolve({ ...workspace, cameras }), reject)
+    }
+  })
+}
+
+async function write(key: string, value: Workspace | Camera, removed: readonly string[] = []): Promise<void> {
   const db = await database()
   return new Promise((resolve, reject) => {
     const transaction = db.transaction('workspace', 'readwrite')
     transaction.oncomplete = () => resolve()
     transaction.onabort = () => reject(transaction.error)
-    transaction.objectStore('workspace').put(workspace, 'local')
+    const store = transaction.objectStore('workspace')
+    store.put(value, key)
+    for (const id of removed) store.delete(cameraKey(id))
   })
+}
+
+export function saveWorkspace(workspace: Workspace, removed: readonly string[]) {
+  return write(workspaceKey, workspace, removed)
+}
+
+export function saveBoardCamera(id: string, camera: Camera) {
+  return write(cameraKey(id), camera)
 }

@@ -1,8 +1,9 @@
 export type Kind = 'note' | 'sticky' | 'checklist' | 'image' | 'link'
+export type CardTone = 'sand' | 'sage' | 'slate' | 'rose'
 export type Task = { id: string; text: string; done: boolean }
 export type Card = {
   id: string; kind: Kind; x: number; y: number; w: number; h: number
-  title: string; body: string; tasks?: Task[]; image?: Blob | string; url?: string
+  title: string; body: string; tone?: CardTone; tasks?: Task[]; image?: Blob | string; url?: string
 }
 export type Connection = { id: string; from: string; to: string }
 export type Camera = { x: number; y: number; scale: number }
