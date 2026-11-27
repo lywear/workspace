@@ -34,6 +34,7 @@ function MaterialImage({card}:{card:Card}) {
 export default function Studio({data,boards,active,go,openMaterial,commit,undo,redo,canUndo,canRedo}:Props) {
   const [view,setView]=useState<'projects'|'ideas'|'kanban'|'calendar'>('projects')
   const [query,setQuery]=useState('')
+  const [quickIdea,setQuickIdea]=useState('')
   const [platform,setPlatform]=useState<Platform|'all'>('all')
   const [status,setStatus]=useState<Status|'all'>('all')
   const [category,setCategory]=useState('all')
@@ -101,6 +102,9 @@ export default function Studio({data,boards,active,go,openMaterial,commit,undo,r
         <GlassSelect label="Фильтр тематики" value={category} options={[{...all,label:'Все тематики'},...categories.map(value=>({value,label:value}))]} change={setCategory}/>
         {view!=='ideas'&&<GlassSelect label="Фильтр статуса" value={status} options={[{...all,label:'Все статусы'},...statuses]} change={setStatus}/>}
       </div>
+      {view==='projects'&&<form className="studio-inline studio-quick-idea" onSubmit={e=>{e.preventDefault();if(!quickIdea.trim())return;const {board,brief}=newBrief(quickIdea.trim(),'tiktok');commit({...data,ideas:[...data.ideas,brief]},board);setQuickIdea('')}}>
+        <input aria-label="Быстрая идея" placeholder="Записать идею…" value={quickIdea} onChange={e=>setQuickIdea(e.target.value)}/><button className="button" type="submit"><Plus size={16}/> Добавить идею</button>
+      </form>}
       {view==='projects'&&<div className="studio-overview"><section><h2>Активные проекты</h2>
         {projects.filter(p=>p.status!=='published').map(p=><ProjectRow key={p.id} project={p} open={()=>select(p)}/>)}
         {!projects.some(p=>p.status!=='published')&&<p className="studio-empty">Активных проектов нет.</p>}
@@ -126,7 +130,7 @@ export default function Studio({data,boards,active,go,openMaterial,commit,undo,r
             {projects.filter(p=>p.date===dayKey(i+1)).map(p=><button key={p.id} onClick={()=>select(p)}>{p.title}</button>)}</div>)}</div>
       </section>}
     </> : <>
-      <div className="studio-fields" key={item.id}>
+      <details className="studio-about" key={item.id}><summary>О проекте</summary><div className="studio-fields">
         <Field label="Название" value={item.title} save={title=>{if(title.trim())updateBrief({title:title.trim()})}}/>
         <div className="field">Платформа<GlassSelect label="Платформа" value={item.platform} options={platforms} change={platform=>updateBrief({platform})}/></div>
         <Field label="Тематика" value={item.category} save={category=>updateBrief({category})}/>
@@ -135,7 +139,7 @@ export default function Studio({data,boards,active,go,openMaterial,commit,undo,r
         <div className="field">Статус<GlassSelect label="Статус" value={project.status} options={statuses} change={status=>changeStatus(project.id,status)}/></div>
         <Field label="Дата публикации" type="date" value={project.date} save={date=>updateProject(project.id,{date})}/></>}
         <Field label="Описание" multiline value={item.description} save={description=>updateBrief({description})}/>
-      </div>
+      </div></details>
       {idea&&<button className="button primary" onClick={()=>{const p=makeProject(idea,idea.platform==='tiktok'?'short':'long');commit({ideas:data.ideas.filter(i=>i.id!==idea.id),projects:[...data.projects,p]});setIdea(undefined);select(p)}}>Преобразовать в проект</button>}
       {project&&<StudioTabs label="Разделы проекта" active={tab}>{([{id:'script',name:'Сценарий'},{id:'scenes',name:'Раскадровка'},{id:'materials',name:'Материалы'},{id:'tasks',name:'Задачи'}] as const).map(t=>
         <button className="button" key={t.id} aria-pressed={tab===t.id} onClick={()=>setTab(t.id)}>{t.name}</button>)}</StudioTabs>}

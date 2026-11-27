@@ -837,3 +837,7 @@ main { min-width: 0; display: flex; flex-direction: column; height: 100%; }
 .board-menu { position: fixed; right: auto; z-index: 6; max-height: calc(100dvh - 16px); overflow: auto; }
 .board-menu button { position: relative; }
 .board-menu button:hover { background: none; }
+.studio-quick-idea { margin: 12px 0 20px; }
+.studio-quick-idea input { flex: 1; }
+.studio-about { border: 1px solid #ffffff22; border-radius: 10px; padding: 10px 12px; }
+.studio-about summary { cursor: pointer; font-size: 13px; font-weight: 600; }
