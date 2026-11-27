@@ -841,3 +841,8 @@ main { min-width: 0; display: flex; flex-direction: column; height: 100%; }
 .studio-quick-idea input { flex: 1; }
 .studio-about { border: 1px solid #ffffff22; border-radius: 10px; padding: 10px 12px; }
 .studio-about summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+.studio-script { padding: 16px; margin: 5px 0; border: 1px solid #ffffff20; border-radius: 12px; background: #ffffff06; }
+.studio-script h2 { margin: 0 0 10px; }
+.studio-script .tiptap { min-height: 120px; }
+.studio-scene { padding: 16px; margin: 8px 0; border: 1px solid #ffffff24; border-radius: 12px; background: #ffffff06; }
+.studio-scene-image, .studio-scene .video-player { width: min(100%, 520px); height: 240px; border-radius: 8px; background: #151515; }

@@ -4,7 +4,7 @@ import { GlassSelect } from './GlassSelect'
 import { useVerticalMorph } from './verticalMorph'
 import { WorkspaceDialog } from './ProductivityDialogs'
 import { RichEditor } from './DocumentEditor'
-import { plainRichText, RichPreview } from './richText'
+import { plainRichText } from './richText'
 import { CardImage } from './CardMedia'
 import { MediaPlayer } from './MediaPlayer'
 import { useImage } from './useImage'
@@ -41,7 +41,6 @@ export default function Studio({data,boards,active,go,openMaterial,commit,undo,r
   const [create,setCreate]=useState<'project'|'idea'>()
   const [ideaId,setIdea]=useState<string>()
   const [tab,setTab]=useState<'script'|'scenes'|'materials'|'tasks'>('script')
-  const [part,setPart]=useState<ScriptPart>()
   const [month,setMonth]=useState(()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),1)})
   const project=data.projects.find(p=>active==='studio:'+p.id)
   const idea=active==='studio'&&view==='ideas'?data.ideas.find(i=>i.id===ideaId):undefined
@@ -143,8 +142,7 @@ export default function Studio({data,boards,active,go,openMaterial,commit,undo,r
       {idea&&<button className="button primary" onClick={()=>{const p=makeProject(idea,idea.platform==='tiktok'?'short':'long');commit({ideas:data.ideas.filter(i=>i.id!==idea.id),projects:[...data.projects,p]});setIdea(undefined);select(p)}}>Преобразовать в проект</button>}
       {project&&<StudioTabs label="Разделы проекта" active={tab}>{([{id:'script',name:'Сценарий'},{id:'scenes',name:'Раскадровка'},{id:'materials',name:'Материалы'},{id:'tasks',name:'Задачи'}] as const).map(t=>
         <button className="button" key={t.id} aria-pressed={tab===t.id} onClick={()=>setTab(t.id)}>{t.name}</button>)}</StudioTabs>}
-      {project&&tab==='script'&&<div className="studio-list">{scriptParts.map(s=><section className="studio-script" key={s.value}><div><h2>{s.label}</h2><button className="button" onClick={()=>setPart(s.value)}>Редактировать</button></div>
-        {project.script[s.value]?.richText?<RichPreview content={project.script[s.value]!.richText!}/>:<p>{project.script[s.value]?.body||'Текст ещё не добавлен.'}</p>}</section>)}</div>}
+      {project&&tab==='script'&&<div className="studio-list">{scriptParts.map(s=><InlineScript key={project.id+':'+s.value} label={s.label} value={project.script[s.value]} save={value=>updateProject(project.id,{script:{...project.script,[s.value]:value}})}/>)}</div>}
       {project&&tab==='scenes'&&<section className="studio-list">
         <button className="button" onClick={()=>updateProject(project.id,{scenes:[...project.scenes,newScene()]})}><Plus size={16}/> Добавить сцену</button>
         {project.scenes.map((s,i)=><section className="studio-scene" key={s.id} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();moveScene(e.dataTransfer.getData('text/plain'),i)}}>
@@ -181,7 +179,7 @@ export default function Studio({data,boards,active,go,openMaterial,commit,undo,r
       else {const p=makeProject(brief,format);commit({...data,projects:[...data.projects,p]},board);select(p)}
       setCreate(undefined)
     }}/>}
-    {project&&part&&<ScriptDialog key={part} part={part} value={project.script[part]} close={()=>setPart(undefined)} save={value=>{updateProject(project.id,{script:{...project.script,[part]:value}});setPart(undefined)}}/>}
+
   </div>
 }
 
@@ -221,11 +219,13 @@ function CreateDialog({kind,close,create}:{kind:'idea'|'project';close:()=>void;
   <footer className="backup-actions"><button type="button" className="button" onClick={close}>Отмена</button><button className="button primary">Создать</button></footer>
  </form></WorkspaceDialog>
 }
-function ScriptDialog({part,value,close,save}:{part:ScriptPart;value:Project['script'][ScriptPart];close:()=>void;save:(value:NonNullable<Project['script'][ScriptPart]>)=>void}) {
- const [draft,setDraft]=useState(value??{body:''})
- const [initial]=useState(()=>value?.richText??plainRichText(value?.body??''))
- return <WorkspaceDialog title={labelOf(scriptParts,part)!} close={close} className="studio-script-dialog">
-  <div className="settings-content"><Suspense fallback={<p role="status">Загружаем редактор…</p>}><RichEditor value={initial} onChange={(richText,body)=>setDraft({richText,body})}/></Suspense>
-  <footer className="backup-actions"><button className="button" onClick={close}>Отмена</button><button className="button primary" onClick={()=>save(draft)}>Сохранить</button></footer></div>
- </WorkspaceDialog>
+function InlineScript({label,value,save}:{label:string;value:Project['script'][ScriptPart];save:(value:NonNullable<Project['script'][ScriptPart]>)=>void}) {
+ const initial=useRef(value?.richText??plainRichText(value?.body??''))
+ const draft=useRef(value??{body:''})
+ const dirty=useRef(false)
+ const latest=useRef(save);latest.current=save
+ const flush=()=>{if(dirty.current){dirty.current=false;latest.current(draft.current)}}
+ return <section className="studio-script" onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))flush()}}><h2>{label}</h2>
+  <Suspense fallback={<p role="status">Загружаем редактор…</p>}><RichEditor value={initial.current} onChange={(richText,body)=>{draft.current={richText,body};dirty.current=true}}/></Suspense>
+ </section>
 }
