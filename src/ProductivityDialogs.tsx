@@ -1,3 +1,4 @@
+import { t } from './language'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowUpRight, FolderKanban, Keyboard, Search, X } from 'lucide-react'
 import type { Board, Card } from './model'
@@ -13,7 +14,7 @@ export function WorkspaceDialog({ title, icon, close, className = '', children }
     return () => node.close()
   }, [])
   return <dialog ref={ref} className={`dialog workspace-dialog ${className}`} data-overlay aria-label={title} onCancel={event => { event.preventDefault(); close() }}>
-    <div className="workspace-dialog-head">{icon}<h2>{title}</h2><button type="button" className="icon-button" aria-label="Закрыть" onClick={close}><X size={16} /></button></div>
+    <div className="workspace-dialog-head">{icon}<h2>{title}</h2><button type="button" className="icon-button" aria-label={t('close')} onClick={close}><X size={16} /></button></div>
     {children}
   </dialog>
 }
@@ -60,8 +61,8 @@ export function SearchDialog({ boards, studio, close, open }: { boards: Board[];
     return `${start > 0 ? '…' : ''}${body.slice(start, start + 125).replace(/\s+/g, ' ')}${start + 125 < body.length ? '…' : ''}`
   }
 
-  return <WorkspaceDialog title="Поиск по Workspace" icon={<Search size={17} />} close={close} className="workspace-search">
-    <input className="workspace-search-input" data-initial-focus aria-label="Поиск по доскам и карточкам" placeholder="Имя доски, заметка или содержимое файла…" value={query}
+  return <WorkspaceDialog title={t('searchWorkspace')} icon={<Search size={17} />} close={close} className="workspace-search">
+    <input className="workspace-search-input" data-initial-focus aria-label={t('searchBoardsAndCards')} placeholder={t('boardNameNoteOrFileContents')} value={query}
       onChange={event => { setQuery(event.target.value); setPosition(0) }}
       onKeyDown={event => {
         if (!results.length || event.nativeEvent.isComposing) return
@@ -78,24 +79,24 @@ export function SearchDialog({ boards, studio, close, open }: { boards: Board[];
         const Icon = card ? kindIcons[card.kind] : FolderKanban
         return <button type="button" key={`${board.id}:${card?.id ?? ''}`} data-active={active === i}
           onPointerMove={() => { if (active !== i) setPosition(i) }} onClick={() => open(board.id, card?.id)}>
-          <Icon size={17} /><span><strong>{title || excerpt(body) || 'Без названия'}</strong>{card && <small>{board.name}{body ? ` · ${excerpt(body)}` : ''}</small>}</span><ArrowUpRight size={14} />
+          <Icon size={17} /><span><strong>{title || excerpt(body) || t('untitled')}</strong>{card && <small>{board.name}{body ? ` · ${excerpt(body)}` : ''}</small>}</span><ArrowUpRight size={14} />
         </button>
       })}
-      {!results.length && <p className="workspace-dialog-note" role="status">Ничего не найдено. Попробуйте другое слово.</p>}
+      {!results.length && <p className="workspace-dialog-note" role="status">{t('noSearchResults')}</p>}
     </div>
   </WorkspaceDialog>
 }
 
-const shortcuts = [
-  ['Поиск по Workspace', 'Ctrl/⌘ + K'], ['Список сочетаний', '?'], ['Выделение и перемещение полотна', 'V / H'],
-  ['Кисть, фигуры и линии', 'B / R / L'], ['Секция и связи', 'S / C'], ['Просмотр выбранного медиа', 'Нажать пробел'], ['Временно перемещать полотно', 'Удерживать пробел'],
-  ['Действия с выбранным объектом', 'Shift + F10'], ['История переходов', 'Alt + ← / →'],
-  ['Масштаб и вся доска', 'Ctrl/⌘ + колесо / 0'], ['Обойти привязку во время перемещения', 'Alt'],
-  ['Отменить и повторить', 'Ctrl/⌘ + Z / Shift + Z'], ['Копировать, вставить и дублировать', 'Ctrl/⌘ + C / V / D'],
-  ['Группировать и разгруппировать', 'Ctrl/⌘ + G / Shift + G'], ['Удалить выбранное', 'Delete'], ['Закрыть меню или снять выделение', 'Esc'],
+const shortcuts = () => [
+  [t('searchWorkspace'), 'Ctrl/⌘ + K'], [t('shortcutList'), '?'], [t('selectAndPanTheCanvas'), 'V / H'],
+  [t('brushShapesAndLines'), 'B / R / L'], [t('sectionAndConnections'), 'S / C'], [t('previewSelectedMedia'), t('pressSpace')], [t('panTheCanvasTemporarily'), t('holdSpace')],
+  [t('actionsForTheSelectedObject'), 'Shift + F10'], [t('navigationHistory'), 'Alt + ← / →'],
+  [t('zoomAndFitTheBoard'), t('zoomAndFitShortcut')], [t('bypassSnappingWhileMoving'), 'Alt'],
+  [t('undoAndRedo'), 'Ctrl/⌘ + Z / Shift + Z'], [t('undoMovingBoardsToTrash'), 'Ctrl/⌘ + Z'], [t('copyPasteAndDuplicate'), 'Ctrl/⌘ + C / V / D'],
+  [t('groupAndUngroup'), 'Ctrl/⌘ + G / Shift + G'], [t('deleteSelectedObjects'), 'Delete'], [t('closeMenuOrClearSelection'), 'Esc'],
 ]
 export function ShortcutsDialog({ close }: { close: () => void }) {
-  return <WorkspaceDialog title="Горячие клавиши" icon={<Keyboard size={17} />} close={close}>
-    <dl className="shortcut-list">{shortcuts.map(([name, key]) => <div key={name}><dt>{name}</dt><dd><kbd>{key}</kbd></dd></div>)}</dl>
+  return <WorkspaceDialog title={t('keyboardShortcuts')} icon={<Keyboard size={17} />} close={close}>
+    <dl className="shortcut-list">{shortcuts().map(([name, key]) => <div key={name}><dt>{name}</dt><dd><kbd>{key}</kbd></dd></div>)}</dl>
   </WorkspaceDialog>
 }

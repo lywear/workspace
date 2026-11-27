@@ -1,3 +1,4 @@
+import { LocalizedError } from './language'
 import { toSvg } from 'html-to-image'
 import { bounds, edgePath } from './geometry'
 import type { Board, Card } from './model'
@@ -53,7 +54,7 @@ function captureVideo(card: HTMLElement, source: HTMLElement) {
 }
 
 export async function exportObjects(board: Board, cards: Card[], world: HTMLElement, format: ExportFormat) {
-  if (!cards.length) throw new Error('На доске нет объектов для экспорта')
+  if (!cards.length) throw new LocalizedError('thereAreNoObjectsToExport')
   const box = bounds(cards)
   const padding = 32
   const width = Math.ceil(box.w + padding * 2)
@@ -116,9 +117,9 @@ export async function exportObjects(board: Board, cards: Card[], world: HTMLElem
   } finally { staging.remove() }
   const image = await new Promise<HTMLImageElement>((resolve, reject) => {
     const resource = new Image()
-    const timer = window.setTimeout(() => reject(new Error('Отрисовка доски заняла слишком много времени')), 10_000)
+    const timer = window.setTimeout(() => reject(new LocalizedError('renderingTheBoardTimedOut')), 10_000)
     resource.onload = () => { window.clearTimeout(timer); resolve(resource) }
-    resource.onerror = () => { window.clearTimeout(timer); reject(new Error('Не удалось загрузить изображение доски')) }
+    resource.onerror = () => { window.clearTimeout(timer); reject(new LocalizedError('couldNotLoadTheBoardImage')) }
     resource.src = svg
   })
   const canvas = document.createElement('canvas')
@@ -126,7 +127,7 @@ export async function exportObjects(board: Board, cards: Card[], world: HTMLElem
   canvas.height = Math.max(1, Math.round(height * pixelRatio))
   canvas.getContext('2d')?.drawImage(image, 0, 0, canvas.width, canvas.height)
   const png = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'))
-  if (!png) throw new Error('Не удалось отрисовать доску')
+  if (!png) throw new LocalizedError('couldNotRenderTheBoard')
   if (format === 'png') return png
 
   const { PDFDocument } = await import('pdf-lib')

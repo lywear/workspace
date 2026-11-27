@@ -1,3 +1,4 @@
+import { t } from './language'
 import { useRef, useState, type PointerEvent } from 'react'
 import { Crop, Pencil, RotateCcw, RotateCw, Trash2 } from 'lucide-react'
 import { GlassSelect, type SelectOption } from './GlassSelect'
@@ -5,19 +6,19 @@ import { annotationPath, imageLayout, originalImageView, turnImage, type ImageSi
 import { uid, type ImageAnnotation, type ImageView } from './model'
 import { clamp } from './spring'
 
-const ratios: SelectOption<ImageView['ratio']>[] = [
-  { value: 'original', label: 'Свободные пропорции' }, { value: '1:1', label: '1:1' },
+const ratios = (): SelectOption<ImageView['ratio']>[] => [
+  { value: 'original', label: t('freeAspectRatio') }, { value: '1:1', label: '1:1' },
   { value: '4:3', label: '4:3' }, { value: '16:9', label: '16:9' }, { value: '3:4', label: '3:4' },
 ]
 const handles = [
-  { code: 'tl', u: 0, v: 0, name: 'Верхний левый угол', cursor: 'nwse-resize' },
-  { code: 't', u: .5, v: 0, name: 'Верхняя грань', cursor: 'ns-resize' },
-  { code: 'tr', u: 1, v: 0, name: 'Верхний правый угол', cursor: 'nesw-resize' },
-  { code: 'r', u: 1, v: .5, name: 'Правая грань', cursor: 'ew-resize' },
-  { code: 'br', u: 1, v: 1, name: 'Нижний правый угол', cursor: 'nwse-resize' },
-  { code: 'b', u: .5, v: 1, name: 'Нижняя грань', cursor: 'ns-resize' },
-  { code: 'bl', u: 0, v: 1, name: 'Нижний левый угол', cursor: 'nesw-resize' },
-  { code: 'l', u: 0, v: .5, name: 'Левая грань', cursor: 'ew-resize' },
+  { code: 'tl', u: 0, v: 0, name: 'topLeftCorner', cursor: 'nwse-resize' },
+  { code: 't', u: .5, v: 0, name: 'topEdge', cursor: 'ns-resize' },
+  { code: 'tr', u: 1, v: 0, name: 'topRightCorner', cursor: 'nesw-resize' },
+  { code: 'r', u: 1, v: .5, name: 'rightEdge', cursor: 'ew-resize' },
+  { code: 'br', u: 1, v: 1, name: 'bottomRightCorner', cursor: 'nwse-resize' },
+  { code: 'b', u: .5, v: 1, name: 'bottomEdge', cursor: 'ns-resize' },
+  { code: 'bl', u: 0, v: 1, name: 'bottomLeftCorner', cursor: 'nesw-resize' },
+  { code: 'l', u: 0, v: .5, name: 'leftEdge', cursor: 'ew-resize' },
 ] as const
 type Box = { x: number; y: number; w: number; h: number }
 type Drag = { id: number; mode: 'crop'; side: string; origin: Point; box: Box } | { id: number; mode: 'ink'; stroke: ImageAnnotation }
@@ -52,8 +53,8 @@ export function ImageEditor({ source, value, annotations = [], change, changeAnn
   const drag = useRef<Drag | undefined>(undefined)
   const view = value ?? originalImageView
 
-  if (!size) return failed ? <span className="field-error" role="status">Не удалось открыть изображение</span>
-    : <img className="inline-image image-loading" src={source} alt="Предпросмотр" onError={() => setFailed(true)} onLoad={event => {
+  if (!size) return failed ? <span className="field-error" role="status">{t('couldNotOpenTheImage')}</span>
+    : <img className="inline-image image-loading" src={source} alt={t('preview')} onError={() => setFailed(true)} onLoad={event => {
       setSize({ w: event.currentTarget.naturalWidth, h: event.currentTarget.naturalHeight })
     }} />
 
@@ -118,15 +119,15 @@ export function ImageEditor({ source, value, annotations = [], change, changeAnn
   }
 
   return <div className="image-controls">
-    <div className="image-transform-row" aria-label="Редактирование изображения">
-      <button type="button" className="icon-button" aria-pressed={mode === 'crop'} aria-label="Обрезка" onClick={() => setMode('crop')}><Crop size={16} /></button>
-      <button type="button" className="icon-button" aria-pressed={mode === 'ink'} aria-label="Аннотации" onClick={() => setMode('ink')}><Pencil size={15} /></button>
+    <div className="image-transform-row" aria-label={t('imageEditor')}>
+      <button type="button" className="icon-button" aria-pressed={mode === 'crop'} aria-label={t('crop')} onClick={() => setMode('crop')}><Crop size={16} /></button>
+      <button type="button" className="icon-button" aria-pressed={mode === 'ink'} aria-label={t('annotations')} onClick={() => setMode('ink')}><Pencil size={15} /></button>
       <span className="media-divider" />
-      <button type="button" className="icon-button" aria-label="Повернуть влево" onClick={() => change(turnImage(view, -90))}><RotateCcw size={15} /></button>
-      <button type="button" className="icon-button" aria-label="Повернуть вправо" onClick={() => change(turnImage(view, 90))}><RotateCw size={15} /></button>
+      <button type="button" className="icon-button" aria-label={t('rotateLeft')} onClick={() => change(turnImage(view, -90))}><RotateCcw size={15} /></button>
+      <button type="button" className="icon-button" aria-label={t('rotateRight')} onClick={() => change(turnImage(view, 90))}><RotateCw size={15} /></button>
     </div>
     <svg ref={svg} className="image-edit-surface" data-mode={mode} viewBox={`0 0 ${width} ${height}`}
-      style={{ width: `min(100%, ${210 * ratio}px)`, aspectRatio: `${width} / ${height}` }} aria-label="Полотно обработки изображения"
+      style={{ width: `min(100%, ${210 * ratio}px)`, aspectRatio: `${width} / ${height}` }} aria-label={t('imageEditingCanvas')}
       onPointerDown={event => start(event)} onPointerMove={move} onPointerUp={end}
       onPointerCancel={event => end(event, true)} onLostPointerCapture={event => end(event, true)}>
       <g ref={image} transform={transform}>
@@ -134,7 +135,7 @@ export function ImageEditor({ source, value, annotations = [], change, changeAnn
         {[...annotations, ...(live ? [live] : [])].map(stroke => <g key={stroke.id}>
           {mode === 'ink' && stroke !== live && <path d={annotationPath(stroke, size)} fill="none" stroke="transparent"
             strokeWidth={Math.max(.025, stroke.width / 100) * Math.min(size!.w, size!.h)} strokeLinecap="round" tabIndex={0}
-            role="button" aria-label={`Выбрать аннотацию ${annotations.indexOf(stroke) + 1}`}
+            role="button" aria-label={t('selectAnnotation', annotations.indexOf(stroke) + 1)}
             onPointerDown={event => { event.stopPropagation(); setSelected(stroke.id) }}
             onKeyDown={event => {
               if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelected(stroke.id) }
@@ -149,7 +150,7 @@ export function ImageEditor({ source, value, annotations = [], change, changeAnn
         <rect className="crop-frame" x={frame.x} y={frame.y} width={frame.w} height={frame.h} onPointerDown={event => start(event, 'move')} />
         {handles.map(({ code, u, v, name, cursor }) => <rect key={code} className="crop-handle" x={frame.x + frame.w * u - handleSize / 2}
           y={frame.y + frame.h * v - handleSize / 2} width={handleSize} height={handleSize}
-          role="button" tabIndex={0} aria-label={name} style={{ cursor }} onPointerDown={event => start(event, code)}
+          role="button" tabIndex={0} aria-label={t(name)} style={{ cursor }} onPointerDown={event => start(event, code)}
           onKeyDown={event => {
             const step = event.shiftKey ? .04 : .01
             const dx = event.key === 'ArrowLeft' ? -width * step : event.key === 'ArrowRight' ? width * step : 0
@@ -161,15 +162,15 @@ export function ImageEditor({ source, value, annotations = [], change, changeAnn
       </>}
     </svg>
     {mode === 'crop' ? <div className="image-transform-row">
-      <GlassSelect label="Пропорции изображения" value={view.ratio} options={ratios} change={ratio => change({ ...view, ratio })} />
-      {value && <button className="inline-task-add" type="button" onClick={() => change(undefined)}>Сбросить обрезку и поворот</button>}
+      <GlassSelect label={t('imageAspectRatio')} value={view.ratio} options={ratios()} change={ratio => change({ ...view, ratio })} />
+      {value && <button className="inline-task-add" type="button" onClick={() => change(undefined)}>{t('resetCropAndRotation')}</button>}
     </div> : <div className="image-transform-row annotation-tools">
-      <input type="color" aria-label="Цвет аннотации" value={currentStroke?.color ?? color} onChange={event => {
+      <input type="color" aria-label={t('annotationColor')} value={currentStroke?.color ?? color} onChange={event => {
         setColor(event.target.value); changeStroke({ color: event.target.value })
       }} />
-      <label>Толщина<input type="range" min=".2" max="3" step=".1" aria-label="Толщина аннотации" value={currentStroke?.width ?? thickness}
+      <label>{t('width')}<input type="range" min=".2" max="3" step=".1" aria-label={t('annotationWidth')} value={currentStroke?.width ?? thickness}
         onChange={event => { const width = Number(event.target.value); setThickness(width); changeStroke({ width }) }} /></label>
-      <button className="icon-button" type="button" disabled={!currentStroke} aria-label="Удалить выбранную аннотацию" onClick={() => {
+      <button className="icon-button" type="button" disabled={!currentStroke} aria-label={t('deleteSelectedAnnotation')} onClick={() => {
         const remaining = annotations.filter(stroke => stroke.id !== selected)
         changeAnnotations(remaining.length ? remaining : undefined)
         setSelected(undefined)

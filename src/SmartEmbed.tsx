@@ -1,6 +1,7 @@
+import { readLanguage, t } from './language'
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, Expand, Globe2, Image, Play, Star, X } from 'lucide-react'
-import { detectEmbed, providerNames, requestEmbedMetadata, type EmbedMetadata, type EmbedSource } from './embeds'
+import { detectEmbed, providerName, requestEmbedMetadata, type EmbedMetadata, type EmbedSource } from './embeds'
 import { MediaDialog } from './MediaDialog'
 import { safeUrl, type Card } from './model'
 
@@ -21,14 +22,14 @@ function whenVisible(node: Element, callback: () => void) {
 }
 
 function SourceLink({ href }: { href: string }) {
-  return <a className="icon-button" href={href} target="_blank" rel="noreferrer" aria-label="Открыть оригинал" title="Открыть оригинал"
+  return <a className="icon-button" href={href} target="_blank" rel="noreferrer" aria-label={t('openOriginal')} title={t('openOriginal')}
     onDoubleClick={event => event.stopPropagation()}><ArrowUpRight size={16} /></a>
 }
 
 export function EmbedFrame({ source, title }: { source: EmbedSource; title: string }) {
   const [failed, setFailed] = useState(false)
   if (!source.player) return null
-  return failed ? <p className="embed-unavailable">Источник не открылся. Откройте оригинал.</p>
+  return failed ? <p className="embed-unavailable">{t('embedLoadFailed')}</p>
     : <iframe src={source.player} title={title} sandbox="allow-scripts allow-same-origin allow-presentation allow-forms allow-popups"
       allow="encrypted-media; fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"
       onError={() => setFailed(true)} />
@@ -54,7 +55,7 @@ export function SmartEmbed({ card, open, cache }: { card: Card; open: () => void
     return () => { disposed = true; stop() }
   }, [card.url, endpoint, metadata])
 
-  const title = card.title || metadata?.title || source?.title || url?.hostname || 'Встроенный контент'
+  const title = card.title || metadata?.title || source?.title || url?.hostname || t('embed')
   const cover = metadata?.image || source?.image || card.linkPreview?.image
   const playable = Boolean(source?.player)
   const visual = playable || Boolean(cover)
@@ -63,8 +64,8 @@ export function SmartEmbed({ card, open, cache }: { card: Card; open: () => void
     {visual && <div className="embed-picture">
       {cover && cover !== brokenImage ? <img src={cover} alt="" draggable={false} loading="lazy" referrerPolicy="no-referrer"
         onError={() => setBrokenImage(cover)} /> : source?.provider === 'image' ? <Image size={26} /> : <Globe2 size={25} />}
-      {!live && playable && <button className="embed-load" type="button" aria-label="Загрузить встроенный плеер"
-        title="Загрузить встроенный плеер" onDoubleClick={event => event.stopPropagation()} onClick={() => setLive(true)}>
+      {!live && playable && <button className="embed-load" type="button" aria-label={t('loadEmbeddedPlayer')}
+        title={t('loadEmbeddedPlayer')} onDoubleClick={event => event.stopPropagation()} onClick={() => setLive(true)}>
         <Play size={18} fill="currentColor" />
       </button>}
       {live && source && <div className="embed-live" onDoubleClick={event => event.stopPropagation()}>
@@ -74,16 +75,16 @@ export function SmartEmbed({ card, open, cache }: { card: Card; open: () => void
     <div className="embed-summary">
       <div className="embed-copy">
         <h2 data-inline-field="title">{title}</h2>
-        <p className="embed-credit">{metadata?.author || card.linkPreview?.site || (source ? providerNames[source.provider] : url?.hostname)}</p>
+        <p className="embed-credit">{metadata?.author || card.linkPreview?.site || (source ? providerName(source.provider) : url?.hostname)}</p>
         {(card.body || metadata?.description) && <p className="card-body">{card.body || metadata?.description}</p>}
         {(metadata?.language || metadata?.stars !== undefined) && <p className="embed-stats">
           {metadata.language && <span>{metadata.language}</span>}
-          {metadata.stars !== undefined && <span><Star size={12} />{metadata.stars.toLocaleString('ru-RU')}</span>}
+          {metadata.stars !== undefined && <span><Star size={12} />{metadata.stars.toLocaleString(readLanguage())}</span>}
         </p>}
       </div>
       <div className="embed-actions">
-        {live && <button type="button" className="icon-button" aria-label="Выгрузить плеер" onClick={() => setLive(false)}><X size={15} /></button>}
-        {visual && <button type="button" className="icon-button" aria-label="Развернуть встроенный контент" onDoubleClick={event => event.stopPropagation()}
+        {live && <button type="button" className="icon-button" aria-label={t('unloadPlayer')} onClick={() => setLive(false)}><X size={15} /></button>}
+        {visual && <button type="button" className="icon-button" aria-label={t('expandEmbed')} onDoubleClick={event => event.stopPropagation()}
           onClick={() => { setLive(false); open() }}><Expand size={15} /></button>}
         {url && <SourceLink href={url.href} />}
       </div>
@@ -101,8 +102,8 @@ export function EmbedViewer({ card, close }: { card: Card; close: () => void }) 
     <div className="embed-viewer">
       {source.player ? <EmbedFrame source={source} title={title} />
         : image && !failed ? <img src={image} alt={title} referrerPolicy="no-referrer" onError={() => setFailed(true)} />
-          : <p className="embed-unavailable">Предпросмотр недоступен. Откройте оригинал.</p>}
+          : <p className="embed-unavailable">{t('embedPreviewUnavailable')}</p>}
     </div>
-    <div className="embed-viewer-source"><span>{providerNames[source.provider]}</span><SourceLink href={source.original} /></div>
+    <div className="embed-viewer-source"><span>{providerName(source.provider)}</span><SourceLink href={source.original} /></div>
   </MediaDialog>
 }

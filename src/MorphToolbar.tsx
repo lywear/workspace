@@ -1,3 +1,4 @@
+import { t } from './language'
 import { Fragment, useLayoutEffect, useRef, type ReactNode, type Ref } from 'react'
 import { clamp, morphLead as lead, morphTrail as trail, snap, spring, springLoop } from './spring'
 
@@ -104,7 +105,7 @@ export function MorphToolbar({ tools, suppressText = false }: { tools: Tool[]; s
     return () => { window.clearTimeout(hideTimer); loop.dispose(); controller.current = null }
   }, [])
 
-  return <div ref={root} className="tools" data-text-hidden={suppressText || undefined} role="toolbar" aria-label="Инструменты полотна" onPointerLeave={() => controller.current?.leave()}>
+  return <div ref={root} className="tools" data-text-hidden={suppressText || undefined} role="toolbar" aria-label={t('canvasTools')} onPointerLeave={() => controller.current?.leave()}>
     <div className="morph-highlight" aria-hidden="true" />
     {tools.map((tool, index) => <Fragment key={tool.label}>
       {tool.divider && <i aria-hidden="true" />}

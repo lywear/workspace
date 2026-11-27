@@ -4,14 +4,14 @@ Workspace is a desktop tool for organising personal boards. Graphite surfaces an
 
 ## Visual system
 
-- Use neutral graphite for the application shell and workspace. Use warm red only for destructive actions and errors. Keep uploaded artwork in its original colours.
+- Use graphite as the default theme. The light theme uses the same surface, text and interaction tokens. The selected accent applies to focus, active markers, selection and primary actions. Reserve warm red for destructive actions and errors. Keep uploaded artwork in its original colours.
 - Use the system sans serif with the bundled Inter font as a fallback. Keep navigation and controls compact, with larger type reserved for page headings and board content.
 - Use translucent graphite, a thin light rim and a soft shadow for floating controls and transient panels. Use solid, lightly bordered surfaces for canvas cards. Keep the grid subtle and the selection border visible.
 - Show board previews using saved card positions, connections and images. The supplied architectural image is the existing generated artwork from the demo board.
 
 ## Floating chrome
 
-The top bar, navigation panel and tool dock share a translucent graphite tint, a fine light rim and a soft shadow. The top bar spans the window with 14 px side insets. The navigation panel sits below it, with a 58 px icon rail that expands to 232 px. A long board list scrolls inside the panel.
+The top bar, navigation panel and tool dock share a translucent base tint, a directional reflection, a fine rim and two soft shadows. The canvas chrome uses static layers so camera motion can reuse them. The top bar spans the window with 14 px side insets. The navigation panel sits below it, with a 58 px icon rail that expands to 232 px. A long board list scrolls inside the panel.
 
 The workspace background continues behind the chrome. The canvas uses the whole window. The sidebar, header and dock float above it, so opening or pinning navigation leaves the camera and cards in place. The chrome uses a stable translucent tint during camera movement. Panning translates the grid layer, and zoom updates its dot spacing. The minimap updates its viewport outline on a separate layer so camera motion can reuse the drawing of cards and connections. The home layout reserves space for the expanded sidebar at all times.
 
@@ -68,6 +68,20 @@ Right-click or Shift+F10 opens the object actions. A short Space press previews 
 ## Data management
 
 The board and selection menus export the visible arrangement as PNG or a single-page PDF. Capture the work in canvas coordinates and omit selection handles and controls. The application settings show local storage usage and provide the panel placement and snapping preferences. Workspace archives include the original media, document content, nested boards, connections, templates, shared note sources and saved cameras. Validate the archive and show its contents before restoring independent copies. Existing boards and preferences remain available. Applying the archive's preferences is optional.
+
+Trash is a permanent row below the board list. Its gallery uses the same previews, selection rectangle and context menu as Home and displays the deletion date. Board deletion moves each selected board and its attached descendants into a recoverable group. The notification and the workspace Ctrl/Command + Z restore the last group. The canvas and text fields keep their own undo. Permanent removal and emptying Trash require confirmation.
+
+Trashed boards keep their original IDs, nesting, camera, media and shared note links. References remain associated while a board is in Trash. Restoring the board makes existing Studio references available again and preserves later project edits. Archives include Trash groups and remap their IDs when restoring copies.
+
+## Language
+
+Settings switch the system interface between Russian and English immediately and store the choice locally. Dates, numbers and built-in options use the selected locale. Names and content stored on boards, in templates and in Studio retain their saved text.
+
+## First launch
+
+A new local workspace starts on the Welcome Board. It uses ordinary editable cards and connections to demonstrate panning, moving cards, drawing, text editing, images, documents, tables and links. The initial canvas fits the composition. The board uses the current language when created and its text is saved as board content.
+
+Settings open an existing Welcome Board, restore it from Trash, or create one when it is absent. Existing workspaces receive a Welcome Board only through Settings.
 
 ## Content Studio
 

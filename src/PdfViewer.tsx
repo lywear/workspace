@@ -1,3 +1,4 @@
+import { t } from './language'
 import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Expand, Minimize2, Minus, Plus } from 'lucide-react'
 import { GlobalWorkerOptions, getDocument, type PDFDocumentLoadingTask, type PDFDocumentProxy, type RenderTask } from 'pdfjs-dist'
@@ -35,7 +36,7 @@ export default function PdfViewer({ file, close, initialFull = false }: { file: 
         if (!stopped) setDocument(next)
       } catch (exception) {
         if (!stopped) setError(exception instanceof Error && exception.name === 'PasswordException'
-          ? 'Этот PDF защищён паролем' : 'Не удалось открыть PDF. Проверьте файл.')
+          ? t('thisPdfIsPasswordProtected') : t('couldNotOpenThePdfCheckTheFile'))
       }
     }
     void open()
@@ -58,12 +59,12 @@ export default function PdfViewer({ file, close, initialFull = false }: { file: 
         surface.height = Math.max(1, Math.floor(viewport.height * factor))
         surface.style.width = `${viewport.width}px`
         surface.style.height = `${viewport.height}px`
-        surface.setAttribute('aria-label', `Страница ${page}`)
+        surface.setAttribute('aria-label', t('pageNumber', page))
         task = sheet.render({ canvas: surface, viewport, transform: factor === 1 ? undefined : [factor, 0, 0, factor, 0, 0] })
         await task.promise
         if (!stopped) { root.replaceChildren(surface); setLastDraw(key) }
       } catch {
-        if (!stopped) setError('Не удалось отобразить страницу PDF')
+        if (!stopped) setError(t('couldNotDisplayThePdfPage'))
       }
     }
     void paint(document)
@@ -88,31 +89,31 @@ export default function PdfViewer({ file, close, initialFull = false }: { file: 
       if (event.key === 'PageDown') { event.preventDefault(); turn(page + 1) }
       if (event.key === 'PageUp') { event.preventDefault(); turn(page - 1) }
     }}>
-      <button className="icon-button" type="button" aria-label="Предыдущая страница" disabled={!document || page === 1} onClick={() => turn(page - 1)}><ChevronLeft size={17} /></button>
+      <button className="icon-button" type="button" aria-label={t('previousPage')} disabled={!document || page === 1} onClick={() => turn(page - 1)}><ChevronLeft size={17} /></button>
       <form onSubmit={event => {
         event.preventDefault()
         const field = event.currentTarget.elements.namedItem('page') as HTMLInputElement
         if (Number.isInteger(field.valueAsNumber)) turn(field.valueAsNumber)
         field.value = String(Math.min(document?.numPages ?? 1, Math.max(1, field.valueAsNumber || page)))
       }}>
-        <input key={page} name="page" type="number" defaultValue={page} min="1" disabled={!document} aria-label="Страница PDF" /> <span>/ {document?.numPages ?? '—'}</span>
+        <input key={page} name="page" type="number" defaultValue={page} min="1" disabled={!document} aria-label={t('pdfPage')} /> <span>/ {document?.numPages ?? '—'}</span>
       </form>
-      <button className="icon-button" type="button" aria-label="Следующая страница" disabled={!document || page >= document.numPages} onClick={() => turn(page + 1)}><ChevronRight size={17} /></button>
+      <button className="icon-button" type="button" aria-label={t('nextPage')} disabled={!document || page >= document.numPages} onClick={() => turn(page + 1)}><ChevronRight size={17} /></button>
       <span className="media-divider" />
-      <button className="icon-button" type="button" aria-label="Уменьшить PDF" disabled={scale <= .5} onClick={() => zoom(-.25)}><Minus size={16} /></button>
-      <button type="button" className="pdf-scale" aria-label="Восстановить масштаб PDF" onClick={() => setScale(1)}>{Math.round(scale * 100)}%</button>
-      <button className="icon-button" type="button" aria-label="Увеличить PDF" disabled={scale >= 3} onClick={() => zoom(.25)}><Plus size={16} /></button>
+      <button className="icon-button" type="button" aria-label={t('zoomOutOnPdf')} disabled={scale <= .5} onClick={() => zoom(-.25)}><Minus size={16} /></button>
+      <button type="button" className="pdf-scale" aria-label={t('resetPdfZoom')} onClick={() => setScale(1)}>{Math.round(scale * 100)}%</button>
+      <button className="icon-button" type="button" aria-label={t('zoomInOnPdf')} disabled={scale >= 3} onClick={() => zoom(.25)}><Plus size={16} /></button>
       <span className="media-divider" />
-      <button type="button" className="icon-button" aria-label={full ? 'Выйти из полноразмерного режима' : 'Развернуть PDF'} aria-pressed={full} onClick={() => setFull(!full)}>
+      <button type="button" className="icon-button" aria-label={full ? t('exitExpandedView') : t('expandPdf')} aria-pressed={full} onClick={() => setFull(!full)}>
         {full ? <Minimize2 size={16} /> : <Expand size={16} />}
       </button>
       <AttachmentDownload file={file} />
     </div>
-    <div className="pdf-view" ref={scroller} tabIndex={0} aria-label="Просмотр страниц" onKeyDown={event => {
+    <div className="pdf-view" ref={scroller} tabIndex={0} aria-label={t('pageView')} onKeyDown={event => {
       if (event.key === 'PageDown' || event.key === 'PageUp') { event.preventDefault(); turn(page + (event.key === 'PageDown' ? 1 : -1)) }
       if (event.key === '+' || event.key === '-') { event.preventDefault(); zoom(event.key === '+' ? .25 : -.25) }
     }}>
-      {!error && lastDraw !== key && <p className="media-status" role="status">Загружаем страницу…</p>}
+      {!error && lastDraw !== key && <p className="media-status" role="status">{t('loadingPage')}</p>}
       {error && <p className="media-status field-error" role="alert">{error}</p>}
       <div ref={paper} className="pdf-paper" />
     </div>

@@ -1,3 +1,4 @@
+import { readLanguage, t, type MessageKey } from './language'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { AlignHorizontalJustifyCenter, ArrowDownToLine, ArrowUpToLine, Copy, CopyPlus, Download, Expand, FolderInput, Group, Lock, Maximize, Minus, Pencil, Plus, ScanLine, Trash2, X } from 'lucide-react'
@@ -38,7 +39,7 @@ function getEdges(cards: Card[], connections: Board['connections']) {
   return connections.flatMap(line => {
     const from = byId.get(line.from)
     const to = byId.get(line.to)
-    return from && to ? [{ id: line.id, label: `Связь: ${from.title} — ${to.title}`, ...edgePath(from, to, line.fromSide, line.toSide) }] : []
+    return from && to ? [{ id: line.id, label: t('connectionBetween', from.title, to.title), ...edgePath(from, to, line.fromSide, line.toSide) }] : []
   })
 }
 
@@ -46,7 +47,7 @@ type Edges = ReturnType<typeof getEdges>
 type Point = { x: number; y: number }
 type Wire = { type: 'wire'; start: Point; from: Card; side: PortSide }
 type Session = { card: Card; fresh: boolean; focus: InlineEdit['focus'] }
-const portLabels: Record<PortSide, string> = { top: 'Сверху', right: 'Справа', bottom: 'Снизу', left: 'Слева' }
+const portLabels: Record<PortSide, MessageKey> = { top: 'top', right: 'right', bottom: 'bottom', left: 'left' }
 const copyFormat = 'application/x-workspace-cards'
 let clipboard: ({ mode: 'objects'; board: Board; boards: Map<string, Board>; ids: string[] } |
   { mode: 'linked'; id: string; card: Card }) & { token: string } | undefined
@@ -676,7 +677,7 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
       return [{ ...newCard(kind, point.x + offset, point.y + offset), title: file.name,
         ...(kind === 'image' ? { image: file } : { attachment: file }) }]
     })
-    setImportError(files.length === items.length ? '' : 'Некоторые файлы не подходят для этого типа карточки')
+    setImportError(files.length === items.length ? '' : t('incompatibleCardFiles'))
     insertCards(items)
   }
 
@@ -811,7 +812,7 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
       JSON.stringify(previous.tasks ?? []) !== JSON.stringify(card.tasks ?? []) ||
       JSON.stringify(previous.swatches ?? []) !== JSON.stringify(card.swatches ?? []) ||
       previous.imageView !== card.imageView || previous.imageAnnotations !== card.imageAnnotations || previous.linkPreview !== card.linkPreview || previous.richText !== card.richText || previous.table !== card.table
-    if (session.fresh && card.kind === 'board' && !card.title) card.title = 'Новая доска'
+    if (session.fresh && card.kind === 'board' && !card.title) card.title = t('newBoard')
     if (session.fresh || changed) {
       apply(current => ({ ...current, cards: session.fresh
         ? [...current.cards, card]
@@ -822,7 +823,8 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
   }
 
   const cards = useMemo(() => visibleCards(preview ? mergeCards(board.cards, preview) : board.cards), [board.cards, preview])
-  const edges = useMemo(() => getEdges(cards, board.connections), [cards, board.connections])
+  const language = readLanguage()
+  const edges = useMemo(() => getEdges(cards, board.connections), [cards, board.connections, language])
   const center = { x: size.w / 2, y: size.h / 2 }
   const selected = selection.length === 1 ? board.cards.find(card => card.id === selection[0]) : undefined
   const actionsAvailable = tool === 'select' && !space && !moving && !preview && !editor && !artDraft && !menu
@@ -881,7 +883,7 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
 
   // Camera changes move the world as a whole. Its contents only change with board or tool state.
   const worldContent = useMemo(() => <>
-      <svg className="connections" aria-label="Связи между карточками">
+      <svg className="connections" aria-label={t('connectionsBetweenCards')}>
         {edges.map(({ id, label, path, start, end }) => (
           <g key={id} className={edge === id ? 'active-edge' : ''}>
             <path className="edge-path" d={path} />
@@ -925,37 +927,37 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
           if (tool === 'connect') return
           apply(current => ({ ...current, cards: current.cards.map(item => item.id === card.id ? { ...item, tasks: item.tasks?.map(task => task.id === id ? { ...task, done: !task.done } : task) } : item) }))
         }} />)}
-  </>, [edges, edge, tool, space, cards, selection, connectFrom, board, apply, inline, boards, contents, openBoard, erasing, artDraft, cacheEmbed])
+  </>, [edges, edge, tool, space, cards, selection, connectFrom, board, apply, inline, boards, contents, openBoard, erasing, artDraft, cacheEmbed, language])
 
   function writeActions(ids: string[]): ObjectAction[] {
     return [
-      { title: 'Переместить на доску', icon: <FolderInput size={15} />, action: () => setTransfer({ ids, mode: 'move' }) },
-      { title: 'Копировать на доску', icon: <Copy size={15} />, action: () => setTransfer({ ids, mode: 'copy' }) },
+      { title: t('moveToBoard'), icon: <FolderInput size={15} />, action: () => setTransfer({ ids, mode: 'move' }) },
+      { title: t('copyToBoard'), icon: <Copy size={15} />, action: () => setTransfer({ ids, mode: 'copy' }) },
     ]
   }
 
   function cardOptions(card: Card): ObjectAction[] {
     return [
-        { title: 'Копировать (Ctrl+C)', action: () => document.execCommand('copy') },
+        { title: t('copyCtrlC'), action: () => document.execCommand('copy') },
         ...(boardDestinations.length && transferableCards(board, [card.id]).length ? writeActions([card.id]) : []),
-        { title: 'Экспорт объекта', action: () => setExportScope('selection') },
-        ...(card.kind === 'link' && detectEmbed(card.url) ? [{ title: 'Преобразовать во встроенный контент', action: () => {
+        { title: t('exportObject'), action: () => setExportScope('selection') },
+        ...(card.kind === 'link' && detectEmbed(card.url) ? [{ title: t('convertToEmbed'), action: () => {
           const source = detectEmbed(card.url)!
           apply(current => ({ ...current, cards: current.cards.map(item => item.id === card.id ? {
             ...item, kind: 'embed', url: source.original, h: Math.max(item.h, embedHeight(source)),
           } : item) }))
         } }] : []),
-        ...(card.kind === 'note' ? [{ title: 'Копировать связанную заметку', action: () => {
+        ...(card.kind === 'note' ? [{ title: t('copyLinkedNote'), action: () => {
           copyLinked.current = card
           if (document.execCommand('copy')) { setImportError(''); setCopiedNote(true) }
-          else setImportError('Не удалось скопировать заметку')
+          else setImportError(t('couldNotCopyTheNote'))
           copyLinked.current = undefined
         } }] : []),
-        { title: card.locked ? 'Разблокировать позицию' : 'Заблокировать позицию', action: () => toggleLock([card.id]) },
-        { title: 'На передний план', action: () => reorder([card.id], true) },
-        { title: 'На задний план', action: () => reorder([card.id], false) },
-        ...(card.kind === 'group' ? [{ title: 'Разгруппировать', action: ungroup }] : []),
-        ...(card.kind === 'column' ? [{ title: card.collapsed ? 'Раскрыть колонку' : 'Свернуть колонку', action: () => toggleColumn(card.id) }] : []),
+        { title: card.locked ? t('unlockPosition') : t('lockPosition'), action: () => toggleLock([card.id]) },
+        { title: t('bringToFront'), action: () => reorder([card.id], true) },
+        { title: t('sendToBack'), action: () => reorder([card.id], false) },
+        ...(card.kind === 'group' ? [{ title: t('ungroup'), action: ungroup }] : []),
+        ...(card.kind === 'column' ? [{ title: card.collapsed ? t('expandColumn') : t('collapseColumn'), action: () => toggleColumn(card.id) }] : []),
     ]
   }
 
@@ -965,17 +967,17 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
     const card = ids.length === 1 ? contents.byId.get(ids[0]) : undefined
     return [
       ...(card ? [
-        { title: 'Редактировать', icon: <Pencil size={15} />, action: () => edit(card) },
-        ...(canPreview(card) ? [{ title: 'Быстрый просмотр', icon: <Expand size={15} />, action: () => previewCard(card) }] : []),
+        { title: t('edit'), icon: <Pencil size={15} />, action: () => edit(card) },
+        ...(canPreview(card) ? [{ title: t('quickPreview'), icon: <Expand size={15} />, action: () => previewCard(card) }] : []),
         ...cardOptions(card),
       ] : boardDestinations.length && transferableCards(board, ids).length ? writeActions(ids) : []),
-      { title: ids.length === 1 ? 'Дублировать' : 'Дублировать выделенное', icon: <CopyPlus size={15} />, action: () => duplicateSelection(ids) },
-      { title: ids.length === 1 ? 'Удалить объект' : 'Удалить выделенное', icon: <Trash2 size={15} />, danger: true, action: () => remove(ids) },
+      { title: ids.length === 1 ? t('duplicate') : t('duplicateSelection'), icon: <CopyPlus size={15} />, action: () => duplicateSelection(ids) },
+      { title: ids.length === 1 ? t('deleteObject') : t('deleteSelection'), icon: <Trash2 size={15} />, danger: true, action: () => remove(ids) },
     ]
   }
 
   return <div className={`canvas${tool === 'pan' || space ? ' pan' : ''}${moving ? ' panning' : ''}${tool === 'connect' || tool === 'section' || isArtTool(tool) ? ' linking' : ''}${editor ? ' editing-card' : ''}`}
-    ref={surface} tabIndex={0} aria-label="Полотно доски" onPointerDown={canvasPointer}
+    ref={surface} tabIndex={0} aria-label={t('boardCanvas')} onPointerDown={canvasPointer}
     onContextMenu={event => {
       if (editor || !(event.target instanceof Element) || event.target.closest('[data-overlay], input, textarea, [contenteditable]')) return
       const id = event.target.closest<HTMLElement>('article[data-card-id]')?.dataset.cardId
@@ -1000,21 +1002,21 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
       if (--dragDepth.current === 0) event.currentTarget.removeAttribute('data-file-drop')
     }}
     onDrop={dropFiles}>
-    <input ref={imageInput} hidden type="file" aria-label="Файл изображения" accept="image/*" multiple onChange={event => {
+    <input ref={imageInput} hidden type="file" aria-label={t('imageFile')} accept="image/*" multiple onChange={event => {
       insertFiles([...event.currentTarget.files ?? []], undefined, 'image')
       event.currentTarget.value = ''
     }} />
-    <input ref={fileInput} hidden type="file" aria-label="Прикрепить файл" multiple onChange={event => {
+    <input ref={fileInput} hidden type="file" aria-label={t('attachFile')} multiple onChange={event => {
       insertFiles([...event.currentTarget.files ?? []], undefined, 'file')
       event.currentTarget.value = ''
     }} />
-    <input ref={mediaInput} hidden type="file" aria-label="Локальный медиафайл" multiple onChange={event => {
+    <input ref={mediaInput} hidden type="file" aria-label={t('localMediaFile')} multiple onChange={event => {
       insertFiles([...event.currentTarget.files ?? []], undefined, mediaMode.current)
       event.currentTarget.value = ''
     }} />
     {(importError || copiedNote) && <div className="media-error-toast" data-tone={importError ? 'error' : 'info'} data-overlay role="status">
-      {importError || 'Связанная заметка скопирована. Вставьте её на другой доске.'}
-      <button type="button" className="icon-button" aria-label="Скрыть сообщение" onClick={() => { setImportError(''); setCopiedNote(false) }}><X size={15} /></button>
+      {importError || t('linkedNoteCopied')}
+      <button type="button" className="icon-button" aria-label={t('dismissMessage')} onClick={() => { setImportError(''); setCopiedNote(false) }}><X size={15} /></button>
     </div>}
     <div ref={grid} className="canvas-grid" aria-hidden="true" />
     <div ref={world} className="world">
@@ -1032,7 +1034,7 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
         {ports.map(side => {
           const point = portPoint(selected, side)
           return <button key={side} type="button" tabIndex={-1} className="connection-port" data-port={side}
-            aria-label={`Протянуть связь. ${portLabels[side]}`} title={`Протянуть связь. ${portLabels[side]}`}
+            aria-label={t('dragConnectionFrom', t(portLabels[side]))} title={t('dragConnectionFrom', t(portLabels[side]))}
             style={{ left: point.x, top: point.y }} onPointerDown={event => {
               if (event.button !== 0) return
               event.stopPropagation()
@@ -1048,18 +1050,18 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
       width: Math.abs(marquee.start.x - marquee.end.x), height: Math.abs(marquee.start.y - marquee.end.y),
     }} />}
     {!board.cards.length && !editor && tool === 'select' && <div className="empty-canvas" data-overlay>
-      <ScanLine size={30} /><h2>Доска пока пуста</h2><p>Начните с заметки или добавьте изображение.</p>
-      <button onClick={() => create('note')} className="button primary"><Plus size={16} /> Создать заметку</button>
+      <ScanLine size={30} /><h2>{t('thisBoardIsEmpty')}</h2><p>{t('startWithANoteOrAddAnImage')}</p>
+      <button onClick={() => create('note')} className="button primary"><Plus size={16} /> {t('createNote')}</button>
     </div>}
-    {edge && <div className="mode-hint" data-overlay><button className="button" onClick={() => remove([], edge)}>Удалить связь</button></div>}
+    {edge && <div className="mode-hint" data-overlay><button className="button" onClick={() => remove([], edge)}>{t('deleteConnection')}</button></div>}
     {tool === 'connect' && <div className="mode-hint connection-hint" data-overlay>
-      {connectFrom ? 'Выберите вторую карточку' : 'Выберите первую карточку'}
-      <button className="icon-button" title="Выйти из режима связи" aria-label="Выйти из режима связи" onClick={() => chooseTool('select')}><X size={15} /></button>
+      {connectFrom ? t('selectTheSecondCard') : t('selectTheFirstCard')}
+      <button className="icon-button" title={t('exitConnectionMode')} aria-label={t('exitConnectionMode')} onClick={() => chooseTool('select')}><X size={15} /></button>
     </div>}
-    {selection.length > 1 && actionsAvailable && <div className="mode-hint selection-actions" data-overlay aria-label="Действия с выделением">
+    {selection.length > 1 && actionsAvailable && <div className="mode-hint selection-actions" data-overlay aria-label={t('selectionActions')}>
       {selectedForLayout.length > 1 && <div className="layout-trigger"><AlignHorizontalJustifyCenter size={15} />
-        <GlassSelect<Layout | 'choose'> label="Выравнивание и распределение" value="choose"
-          options={[{ value: 'choose', label: 'Выравнивание' }, ...layouts.filter(option => selectedForLayout.length > 2 || option.value !== 'across' && option.value !== 'down')]}
+        <GlassSelect<Layout | 'choose'> label={t('alignAndDistribute')} value="choose"
+          options={[{ value: 'choose', label: t('align') }, ...layouts().filter(option => selectedForLayout.length > 2 || option.value !== 'across' && option.value !== 'down')]}
           change={value => {
             if (value === 'choose') return
             apply(current => {
@@ -1068,14 +1070,14 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
             })
           }} />
       </div>}
-      {canGroupSelection(board, selection) && <button type="button" className="icon-button" title="Сгруппировать (Ctrl+G)" aria-label="Сгруппировать" onClick={group}><Group size={16} /></button>}
-      <button type="button" className="icon-button" title="Дублировать выделенное" aria-label="Дублировать выделенное" onClick={() => duplicateSelection()}><CopyPlus size={16} /></button>
-      <button type="button" className="icon-button" title="Копировать выделенное (Ctrl+C)" aria-label="Копировать выделенное" onClick={() => document.execCommand('copy')}><Copy size={16} /></button>
-      <button type="button" className="icon-button" title="На передний план" aria-label="На передний план" onClick={() => reorder(selection, true)}><ArrowUpToLine size={16} /></button>
-      <button type="button" className="icon-button" title="На задний план" aria-label="На задний план" onClick={() => reorder(selection, false)}><ArrowDownToLine size={16} /></button>
-      <button type="button" className="icon-button" title="Переключить блокировку" aria-label="Переключить блокировку" onClick={() => toggleLock(selection)}><Lock size={16} /></button>
-      <button type="button" className="icon-button" title="Экспорт выделения" aria-label="Экспорт выделения" onClick={() => setExportScope('selection')}><Download size={16} /></button>
-      <button type="button" className="icon-button" title="Удалить выделенное" aria-label="Удалить выделенное" onClick={() => remove(selection)}><Trash2 size={16} /></button>
+      {canGroupSelection(board, selection) && <button type="button" className="icon-button" title={t('groupCtrlG')} aria-label={t('groupSelection')} onClick={group}><Group size={16} /></button>}
+      <button type="button" className="icon-button" title={t('duplicateSelection')} aria-label={t('duplicateSelection')} onClick={() => duplicateSelection()}><CopyPlus size={16} /></button>
+      <button type="button" className="icon-button" title={t('copySelectionCtrlC')} aria-label={t('copySelection')} onClick={() => document.execCommand('copy')}><Copy size={16} /></button>
+      <button type="button" className="icon-button" title={t('bringToFront')} aria-label={t('bringToFront')} onClick={() => reorder(selection, true)}><ArrowUpToLine size={16} /></button>
+      <button type="button" className="icon-button" title={t('sendToBack')} aria-label={t('sendToBack')} onClick={() => reorder(selection, false)}><ArrowDownToLine size={16} /></button>
+      <button type="button" className="icon-button" title={t('toggleLock')} aria-label={t('toggleLock')} onClick={() => toggleLock(selection)}><Lock size={16} /></button>
+      <button type="button" className="icon-button" title={t('exportSelection')} aria-label={t('exportSelection')} onClick={() => setExportScope('selection')}><Download size={16} /></button>
+      <button type="button" className="icon-button" title={t('deleteSelection')} aria-label={t('deleteSelection')} onClick={() => remove(selection)}><Trash2 size={16} /></button>
     </div>}
     <CardActions card={selected} cameraRef={cameraRef} paintRef={paintCardActions} size={size} available={actionsAvailable}
       edit={card => edit(card)} duplicate={card => duplicateSelection([card.id])} remove={id => remove([id])}
@@ -1101,14 +1103,14 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
         updateCamera({ ...camera, x: center.x - point.x * camera.scale, y: center.y - point.y * camera.scale })
       }} />}
       <div className="zoom">
-        <button onClick={() => zoom(1 / 1.2, center)} aria-label="Уменьшить масштаб" title="Уменьшить"><Minus size={15} /></button>
-        <button className="zoom-number" onClick={() => zoom(1 / cameraRef.current.scale, center)} aria-label="Масштаб 100%" title="Масштаб 100%"><span ref={zoomReadout} /></button>
-        <button onClick={() => zoom(1.2, center)} aria-label="Увеличить масштаб" title="Увеличить"><Plus size={15} /></button>
+        <button onClick={() => zoom(1 / 1.2, center)} aria-label={t('zoomOut')} title={t('zoomOutHint')}><Minus size={15} /></button>
+        <button className="zoom-number" onClick={() => zoom(1 / cameraRef.current.scale, center)} aria-label={t('zoomTo100')} title={t('zoomTo100')}><span ref={zoomReadout} /></button>
+        <button onClick={() => zoom(1.2, center)} aria-label={t('zoomIn')} title={t('zoomInHint')}><Plus size={15} /></button>
         <i />
-        <button onClick={goToFit} aria-label="Показать всю доску" title="Показать всю доску (0)"><Maximize size={15} /></button>
+        <button onClick={goToFit} aria-label={t('fitBoard')} title={t('fitBoardShortcut')}><Maximize size={15} /></button>
       </div>
     </div>
-    <div className="canvas-hint" data-overlay><kbd>Пробел</kbd><span>Перемещение</span><span className="hint-divider" /><kbd>Ctrl + колесо</kbd><span>Масштаб</span></div>
+    <div className="canvas-hint" data-overlay><kbd>{t('space')}</kbd><span>{t('pan')}</span><span className="hint-divider" /><kbd>{t('ctrlScroll')}</kbd><span>{t('zoom')}</span></div>
     <ObjectMenu position={context} actions={contextActions()} close={closeContext} />
     {transfer && <TransferDialog boards={boardDestinations} count={transferableCards(board, transfer.ids).length} mode={transfer.mode}
       close={() => setTransfer(undefined)} submit={destination => {
@@ -1118,14 +1120,14 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
       }} />}
     {quick && <QuickPreview card={quick} close={() => setQuick(undefined)} />}
     {embed && <EmbedViewer card={embed} close={() => setEmbed(undefined)} />}
-    {pdf && <Suspense fallback={<MediaDialog title={pdf.file.name} close={() => setPdf(undefined)}><p className="media-status" role="status">Загружаем просмотр PDF…</p></MediaDialog>}>
+    {pdf && <Suspense fallback={<MediaDialog title={pdf.file.name} close={() => setPdf(undefined)}><p className="media-status" role="status">{t('loadingPdfViewer')}</p></MediaDialog>}>
       <PdfViewer file={pdf.file} initialFull={pdf.full} close={() => setPdf(undefined)} />
     </Suspense>}
-    {exportScope && world.current && (onExportClose ? createPortal(<Suspense fallback={<WorkspaceDialog title="Экспорт" close={() => { setExportScope(undefined); onExportClose?.() }}>
-      <p className="workspace-dialog-note" role="status">Загружаем экспорт…</p>
+    {exportScope && world.current && (onExportClose ? createPortal(<Suspense fallback={<WorkspaceDialog title={t('export')} close={() => { setExportScope(undefined); onExportClose?.() }}>
+      <p className="workspace-dialog-note" role="status">{t('loadingExport')}</p>
     </WorkspaceDialog>}>
       <ExportDialog board={board} cards={cardsForExport} world={world.current} selected={exportScope === 'selection'} close={() => { setExportScope(undefined); onExportClose?.() }} />
-    </Suspense>, document.body) : <Suspense fallback={<WorkspaceDialog title="Экспорт" close={() => setExportScope(undefined)}><p className="workspace-dialog-note" role="status">Загружаем экспорт…</p></WorkspaceDialog>}><ExportDialog board={board} cards={cardsForExport} world={world.current} selected={exportScope === 'selection'} close={() => setExportScope(undefined)} /></Suspense>)}
+    </Suspense>, document.body) : <Suspense fallback={<WorkspaceDialog title={t('export')} close={() => setExportScope(undefined)}><p className="workspace-dialog-note" role="status">{t('loadingExport')}</p></WorkspaceDialog>}><ExportDialog board={board} cards={cardsForExport} world={world.current} selected={exportScope === 'selection'} close={() => setExportScope(undefined)} /></Suspense>)}
     {editor?.card.kind === 'document' && <DocumentEditor card={editor.card} save={draft => {
       finishEdit(editor, draft)
     }} cancel={() => {
@@ -1166,7 +1168,7 @@ function MiniMap({ cards, edges, cameraRef, paintRef, size, onMove }: {
       {edges.map(({ id, path }) => <path key={id} d={path} transform={`translate(${x} ${y}) scale(${scale})`} fill="none" stroke="#676767" strokeWidth={1} vectorEffect="non-scaling-stroke" />)}
       {cards.map(card => <rect key={card.id} x={x + card.x * scale} y={y + card.y * scale} width={card.w * scale} height={card.h * scale} rx={2} className={card.kind === 'sticky' ? 'minimap-sticky' : 'minimap-card'} />)}
   </>, [cards, edges, scale, x, y])
-  return <button className="minimap" aria-label="Мини-карта доски" title="Перейти к области на доске" onClick={event => {
+  return <button className="minimap" aria-label={t('boardMinimap')} title={t('jumpToAnAreaOnTheBoard')} onClick={event => {
     const rect = event.currentTarget.getBoundingClientRect()
     const px = event.detail ? (event.clientX - rect.left) * 144 / rect.width : 72
     const py = event.detail ? (event.clientY - rect.top) * 84 / rect.height : 42

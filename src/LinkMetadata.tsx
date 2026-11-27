@@ -1,3 +1,4 @@
+import { t } from './language'
 import { useEffect, useRef, useState } from 'react'
 import { Image, RefreshCw } from 'lucide-react'
 import { safeUrl, type LinkPreview } from './model'
@@ -64,10 +65,10 @@ export function LinkMetadata({ url, preview, change }: { url?: string; preview?:
   }
   return <div className="link-fetch">
     <button type="button" className="inline-task-add" disabled={!address || state === 'loading'} onClick={() => void get()}>
-      {preview ? <RefreshCw size={13} /> : <Image size={14} />}{preview ? 'Обновить превью' : 'Загрузить превью'}
+      {preview ? <RefreshCw size={13} /> : <Image size={14} />}{preview ? t('refreshPreview') : t('loadPreview')}
     </button>
-    {state === 'loading' && <span role="status">Загружаем…</span>}
-    {state === 'error' && <span role="status">Сайт не предоставил превью. Адрес сохранится.</span>}
+    {state === 'loading' && <span role="status">{t('loading')}</span>}
+    {state === 'error' && <span role="status">{t('linkPreviewUnavailable')}</span>}
     {state === 'idle' && preview?.title && <span>{preview.title}</span>}
   </div>
 }

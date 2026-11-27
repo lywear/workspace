@@ -1,3 +1,4 @@
+import { t } from './language'
 import { useEffect, useLayoutEffect, type ReactNode } from 'react'
 import { useSpringSurface } from './springSurface'
 import { useVerticalMorph } from './verticalMorph'
@@ -33,7 +34,7 @@ export function ObjectMenu({ position, actions, close }: {
     return () => window.removeEventListener('pointerdown', dismiss, true)
   }, [position, panel, close])
 
-  return <div ref={panel} className="popover spring-surface canvas-object-menu" role="menu" aria-label="Действия с объектом" data-overlay
+  return <div ref={panel} className="popover spring-surface canvas-object-menu" role="menu" aria-label={t('objectActions')} data-overlay
     aria-hidden={!position} inert={!position} onContextMenu={event => event.preventDefault()}
     onKeyDown={event => {
       if (event.key === 'Escape' || event.key === 'Tab') { event.preventDefault(); event.stopPropagation(); close(true); return }

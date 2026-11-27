@@ -1,3 +1,4 @@
+import { t } from './language'
 import { cloneBoardBranches } from './boardHierarchy'
 import { cloneObjects } from './organization'
 import { uid, type Board, type Card } from './model'
@@ -8,17 +9,17 @@ function starter(id: string, name: string, cards: Card[]): BoardTemplate {
   return { id, name, branches: [], board: { id, name, color: '#777777', updated: 0, cards, connections: [] } }
 }
 
-export const starterTemplates = [
-  starter('starter-moodboard', 'Мудборд', [
-    { id: 'idea', kind: 'note', x: 0, y: 0, w: 294, h: 152, title: 'Направление', body: 'Опишите настроение и замысел.' },
-    { id: 'references', kind: 'column', x: 324, y: 0, w: 288, h: 82, title: 'Референсы', body: '' },
-    { id: 'palette', kind: 'palette', x: 0, y: 177, w: 294, h: 171, title: 'Основные цвета', body: '', swatches: ['#c5b5a7', '#a57d69', '#435248'] },
+export const starterTemplates = () => [
+  starter('starter-moodboard', t('moodBoard'), [
+    { id: 'idea', kind: 'note', x: 0, y: 0, w: 294, h: 152, title: t('direction'), body: t('describeTheMoodAndConcept') },
+    { id: 'references', kind: 'column', x: 324, y: 0, w: 288, h: 82, title: t('references'), body: '' },
+    { id: 'palette', kind: 'palette', x: 0, y: 177, w: 294, h: 171, title: t('mainColors'), body: '', swatches: ['#c5b5a7', '#a57d69', '#435248'] },
   ]),
-  starter('starter-project', 'План проекта', [
-    { id: 'brief', kind: 'note', x: 0, y: 0, w: 292, h: 158, title: 'Цель', body: 'Запишите результат, которого хотите достичь.' },
-    { id: 'tasks', kind: 'checklist', x: 320, y: 0, w: 295, h: 178, title: 'Следующие шаги', body: '',
-      tasks: [{ id: 'task', text: 'Подготовить материалы', done: false }] },
-    { id: 'ideas', kind: 'column', x: 644, y: 0, w: 292, h: 82, title: 'Идеи и заметки', body: '' },
+  starter('starter-project', t('projectPlan'), [
+    { id: 'brief', kind: 'note', x: 0, y: 0, w: 292, h: 158, title: t('goal'), body: t('writeDownTheResultYouWantToAchieve') },
+    { id: 'tasks', kind: 'checklist', x: 320, y: 0, w: 295, h: 178, title: t('nextSteps'), body: '',
+      tasks: [{ id: 'task', text: t('prepareMaterials'), done: false }] },
+    { id: 'ideas', kind: 'column', x: 644, y: 0, w: 292, h: 82, title: t('ideasAndNotes'), body: '' },
   ]),
 ]
 

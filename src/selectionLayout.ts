@@ -1,3 +1,4 @@
+import { t } from './language'
 import { bounds } from './geometry'
 import { indexCards, rootsOf } from './organization'
 import type { Card } from './model'
@@ -6,10 +7,10 @@ type Point = { x: number; y: number }
 type Axis = 'x' | 'y'
 type Box = { x: number; y: number; w: number; h: number }
 export type Layout = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom' | 'across' | 'down'
-export const layouts = [
-  { value: 'left', label: 'По левому краю' }, { value: 'center', label: 'По центру по горизонтали' }, { value: 'right', label: 'По правому краю' },
-  { value: 'top', label: 'По верхнему краю' }, { value: 'middle', label: 'По центру по вертикали' }, { value: 'bottom', label: 'По нижнему краю' },
-  { value: 'across', label: 'Распределить по горизонтали' }, { value: 'down', label: 'Распределить по вертикали' },
+export const layouts = () => [
+  { value: 'left', label: t('alignLeft') }, { value: 'center', label: t('centerHorizontally') }, { value: 'right', label: t('alignRight') },
+  { value: 'top', label: t('alignTop') }, { value: 'middle', label: t('centerVertically') }, { value: 'bottom', label: t('alignBottom') },
+  { value: 'across', label: t('distributeHorizontally') }, { value: 'down', label: t('distributeVertically') },
 ] as const
 
 export function layoutItems(cards: Card[], selected: string[]) {

@@ -1,4 +1,5 @@
-import { demo, type Board, type Camera } from './model'
+import type { Board, Camera } from './model'
+import { createWelcomeBoard } from './welcomeBoard'
 
 import type { SharedNotes } from './sharedNotes'
 import type { BoardTemplate } from './templates'
@@ -10,7 +11,7 @@ const legacyInboxId = 'workspace-inbox'
 
 export function migrateSpaces(workspace: Workspace & { cameras: Map<string, Camera> }) {
   const inbox = workspace.boards.find(board => board.id === legacyInboxId)
-  const removeInbox = inbox && !inbox.formerInbox && !inbox.cards.length && !inbox.connections.length &&
+  const removeInbox = inbox && !inbox.trash && !inbox.formerInbox && !inbox.cards.length && !inbox.connections.length &&
     !inbox.releasedBoardIds?.length &&
     !workspace.boards.some(board => board.cards.some(card => card.boardId === inbox.id) || board.releasedBoardIds?.includes(inbox.id)) &&
     ![...(workspace.studio?.ideas ?? []), ...(workspace.studio?.projects ?? [])].some(item => item.boardId === inbox.id)
@@ -22,7 +23,7 @@ export function migrateSpaces(workspace: Workspace & { cameras: Map<string, Came
   const active = workspace.active === 'inbox' ? legacyInboxId : workspace.active
   return {
     ...workspace, boards, cameras,
-    active: active === 'library' || (active === legacyInboxId && (!inbox || removeInbox)) ? 'home' : active,
+    active: active === 'library' || (active === legacyInboxId && (!inbox || removeInbox)) || boards.some(board => board.id === active && board.trash) ? 'home' : active,
   }
 }
 
@@ -43,27 +44,31 @@ function database() {
   return dbPromise
 }
 
-function read<T>(request: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error)
-  })
-}
-
 export async function loadWorkspace(): Promise<Workspace & { cameras: Map<string, Camera> }> {
   const db = await database()
-  const store = db.transaction('workspace', 'readonly').objectStore('workspace')
   return new Promise((resolve, reject) => {
+    // Keep the first read and seed in one transaction so simultaneous launches share one board.
+    const transaction = db.transaction('workspace', 'readwrite')
+    const store = transaction.objectStore('workspace')
+    const cameras = new Map<string, Camera>()
+    let workspace: Workspace
+    transaction.oncomplete = () => resolve(migrateSpaces({ ...workspace, cameras }))
+    transaction.onabort = () => reject(transaction.error)
     const request = store.get(workspaceKey)
-    request.onerror = () => reject(request.error)
     request.onsuccess = () => {
-      const workspace: Workspace = request.result ?? { boards: [demo], active: demo.id }
-      const cameras = new Map<string, Camera>()
-      // Enqueue camera reads while the transaction is active on every browser.
-      Promise.all(workspace.boards.map(async board => {
-        const camera: Camera | undefined = await read(store.get(cameraKey(board.id))) ?? board.camera
-        if (camera) cameras.set(board.id, camera)
-      })).then(() => resolve(migrateSpaces({ ...workspace, cameras })), reject)
+      if (request.result) workspace = request.result
+      else {
+        const board = createWelcomeBoard()
+        workspace = { boards: [board], active: board.id }
+        store.put(workspace, workspaceKey)
+      }
+      for (const board of workspace.boards) {
+        const camera = store.get(cameraKey(board.id))
+        camera.onsuccess = () => {
+          const saved: Camera | undefined = camera.result ?? board.camera
+          if (saved) cameras.set(board.id, saved)
+        }
+      }
     }
   })
 }

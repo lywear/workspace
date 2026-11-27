@@ -1,3 +1,4 @@
+import { LocalizedError, type Language } from './language'
 import { strFromU8, strToU8, unzip, zip } from 'fflate'
 import { backupManifest } from './backupSchema'
 import type { Board, Camera, Card } from './model'
@@ -7,8 +8,9 @@ import type { SharedNotes } from './sharedNotes'
 import { emptyStudio, type StudioData } from './studio'
 import { migrateSpaces, type Workspace } from './storage'
 import type { DockEdge } from './ToolSettingsDock'
+import type { Appearance } from './preferences'
 
-type Preferences = { dock: DockEdge; snap: boolean }
+type Preferences = { dock: DockEdge; snap: boolean; appearance?: Appearance; language?: Language }
 export type WorkspaceSnapshot = { workspace: Workspace; cameras: Map<string, Camera>; preferences: Preferences }
 const manifestPath = 'workspace.json'
 const maxArchiveBytes = 512 * 1024 * 1024
@@ -30,7 +32,7 @@ export async function makeBackup(snapshot: WorkspaceSnapshot) {
     let path = files.get(file)
     if (!path) {
       size += file.size
-      if (size > maxArchiveBytes) throw new Error('Размер вложений превышает 512 МБ')
+      if (size > maxArchiveBytes) throw new LocalizedError('attachmentsExceed512Mb')
       const next = `media/${files.size}`
       path = next
       files.set(file, next)
@@ -74,11 +76,11 @@ export async function makeBackup(snapshot: WorkspaceSnapshot) {
   }
   await Promise.all(pending)
   const manifest = {
-    format: 'workspace-backup', version: 1, workspace, media: entries,
+    format: 'workspace-backup', version: 2, workspace, media: entries,
     cameras: [...snapshot.cameras], preferences: snapshot.preferences,
   }
   contents[manifestPath] = strToU8(JSON.stringify(manifest))
-  if (size + contents[manifestPath].length > maxArchiveBytes) throw new Error('Размер резервной копии превышает 512 МБ')
+  if (size + contents[manifestPath].length > maxArchiveBytes) throw new LocalizedError('theBackupExceeds512Mb')
   const archive = await new Promise<Uint8Array>((resolve, reject) =>
     zip(contents, { level: 0 }, (error, output) => error ? reject(error) : resolve(output)))
   return new Blob([archive.slice().buffer], { type: 'application/zip' })
@@ -86,25 +88,25 @@ export async function makeBackup(snapshot: WorkspaceSnapshot) {
 
 function verifyBoards(boards: Board[], sources: SharedNotes) {
   const byId = new Map(boards.map(board => [board.id, board]))
-  if (byId.size !== boards.length) throw new Error('Повторяющиеся идентификаторы досок')
+  if (byId.size !== boards.length) throw new LocalizedError('duplicateBoardIds')
   const boardParents = new Map<string, string>()
   for (const board of boards) {
     const cards = new Map(board.cards.map(card => [card.id, card]))
     const connections = new Set(board.connections.map(edge => edge.id))
-    if (cards.size !== board.cards.length || connections.size !== board.connections.length) throw new Error('Повторяющиеся объекты или связи')
+    if (cards.size !== board.cards.length || connections.size !== board.connections.length) throw new LocalizedError('duplicateObjectsOrConnections')
     for (const card of cards.values()) {
-      if (card.linkedNoteId && !Object.hasOwn(sources, card.linkedNoteId)) throw new Error('Источник связанной заметки отсутствует')
+      if (card.linkedNoteId && !Object.hasOwn(sources, card.linkedNoteId)) throw new LocalizedError('aLinkedNoteSourceIsMissing')
       if (card.boardId) {
-        if (!byId.has(card.boardId) || boardParents.has(card.boardId)) throw new Error('Неверная ссылка на вложенную доску')
+        if (!byId.has(card.boardId) || boardParents.has(card.boardId)) throw new LocalizedError('invalidNestedBoardReference')
         boardParents.set(card.boardId, board.id)
       }
       if (card.parentId) {
         const parent = cards.get(card.parentId)
-        if (!parent || !isContainer(parent)) throw new Error('Контейнер карточки отсутствует')
+        if (!parent || !isContainer(parent)) throw new LocalizedError('aCardContainerIsMissing')
       }
     }
     checkCycles(cards.keys(), id => cards.get(id)?.parentId)
-    if (board.connections.some(edge => !cards.has(edge.from) || !cards.has(edge.to))) throw new Error('Связь указывает на отсутствующий объект')
+    if (board.connections.some(edge => !cards.has(edge.from) || !cards.has(edge.to))) throw new LocalizedError('aConnectionPointsToAMissingObject')
   }
   checkCycles(byId.keys(), id => boardParents.get(id))
 }
@@ -114,7 +116,7 @@ function checkCycles(keys: Iterable<string>, parent: (id: string) => string | un
   for (const key of keys) {
     const ancestors = new Set<string>()
     for (let current: string | undefined = key; current && !validated.has(current); current = parent(current)) {
-      if (ancestors.has(current)) throw new Error('В резервной копии найдена циклическая ссылка')
+      if (ancestors.has(current)) throw new LocalizedError('archiveCircularReference')
       ancestors.add(current)
     }
     ancestors.forEach(id => validated.add(id))
@@ -122,43 +124,43 @@ function checkCycles(keys: Iterable<string>, parent: (id: string) => string | un
 }
 
 export async function readBackup(file: File): Promise<WorkspaceSnapshot> {
-  if (file.size > maxArchiveBytes + 32 * 1024 * 1024) throw new Error('Размер архива превышает 512 МБ')
+  if (file.size > maxArchiveBytes + 32 * 1024 * 1024) throw new LocalizedError('theArchiveExceeds512Mb')
   const data = new Uint8Array(await file.arrayBuffer())
   const names = new Set<string>()
   let total = 0
   const contents = await new Promise<Record<string, Uint8Array>>((resolve, reject) => {
     unzip(data, { filter(entry) {
-      if ((entry.name !== manifestPath && !/^media\/\d+$/.test(entry.name)) || names.has(entry.name)) throw new Error('Неизвестная или повторяющаяся запись архива')
+      if ((entry.name !== manifestPath && !/^media\/\d+$/.test(entry.name)) || names.has(entry.name)) throw new LocalizedError('unknownOrDuplicateArchiveEntry')
       names.add(entry.name)
       total += entry.originalSize
-      if (total > maxArchiveBytes) throw new Error('Распакованный архив превышает 512 МБ')
+      if (total > maxArchiveBytes) throw new LocalizedError('theUnpackedArchiveExceeds512Mb')
       return true
     } }, (error, output) => error ? reject(error) : resolve(output))
   })
-  if (!contents[manifestPath]) throw new Error('Архив не содержит описания Workspace')
+  if (!contents[manifestPath]) throw new LocalizedError('missingArchiveManifest')
   const manifest = backupManifest.safeParse(JSON.parse(strFromU8(contents[manifestPath])))
-  if (!manifest.success) throw new Error('Описание архива повреждено или создано в другой версии')
+  if (!manifest.success) throw new LocalizedError('invalidArchiveManifest')
   const { cameras, media, preferences, workspace } = manifest.data
   const assets = new Map<string, Blob>()
   for (const item of media) {
     const bytes = contents[item.path]
-    if (!bytes || bytes.length !== item.size || assets.has(item.path)) throw new Error('В архиве отсутствует часть вложений')
+    if (!bytes || bytes.length !== item.size || assets.has(item.path)) throw new LocalizedError('theArchiveIsMissingSomeAttachments')
     const type = item.type
     const data = bytes.slice().buffer
-    if (await digest(data) !== item.sha256) throw new Error('Проверка целостности вложения не пройдена')
+    if (await digest(data) !== item.sha256) throw new LocalizedError('anAttachmentFailedTheIntegrityCheck')
     assets.set(item.path, item.name === undefined ? new Blob([data], { type }) : new File([data], item.name, { type, lastModified: item.modified }))
   }
-  if (Object.keys(contents).length !== assets.size + 1) throw new Error('Архив содержит неописанные данные')
+  if (Object.keys(contents).length !== assets.size + 1) throw new LocalizedError('theArchiveContainsUnlistedData')
   const asset = (path: string) => {
     const blob = assets.get(path)
-    if (!blob) throw new Error('Файл, указанный на доске, отсутствует в архиве')
+    if (!blob) throw new LocalizedError('aBoardFileIsMissingFromTheArchive')
     return blob
   }
   type EncodedBoard = typeof workspace.boards[number]
   function decodeBoard(board: EncodedBoard): Board {
     const cards = board.cards.map(({ image, attachment, ...card }) => {
       const file = attachment && asset(attachment.asset)
-      if (file && !(file instanceof File)) throw new Error('У вложения отсутствует имя файла')
+      if (file && !(file instanceof File)) throw new LocalizedError('anAttachmentIsMissingItsFilename')
       return { ...card, image: typeof image === 'object' ? asset(image.asset) : image, attachment: file } as Card
     })
     return { ...board, cards }
@@ -167,13 +169,20 @@ export async function readBackup(file: File): Promise<WorkspaceSnapshot> {
   const templates = workspace.templates?.map(item => ({ ...item, board: decodeBoard(item.board), branches: item.branches.map(decodeBoard) }))
   const sharedNotes = workspace.sharedNotes as Workspace['sharedNotes']
   verifyBoards(boards, sharedNotes ?? {})
+  const byId = new Map(boards.map(board => [board.id, board]))
+  for (const board of boards) {
+    if (!board.trash) continue
+    const root = byId.get(board.trash.root)
+    if (!root?.trash || root.trash.root !== root.id || root.trash.deletedAt !== board.trash.deletedAt)
+      throw new LocalizedError('invalidGroupOfTrashedBoards')
+  }
   const studio=workspace.studio as StudioData|undefined
   const briefs=[...studio?.ideas??[],...studio?.projects??[]]
   if(new Set(briefs.map(item=>item.id)).size!==briefs.length||briefs.some(item=>item.boardId && !boards.some(board=>board.id===item.boardId)))
-    throw new Error('В архиве есть неверная ссылка на доску проекта')
+    throw new LocalizedError('invalidArchiveStudioReference')
   for (const template of templates ?? []) verifyBoards([template.board, ...template.branches], {})
   const viewports = new Map(cameras)
-  if (viewports.size !== cameras.length || cameras.some(([id]) => !boards.some(board => board.id === id))) throw new Error('Некорректные данные камеры')
+  if (viewports.size !== cameras.length || cameras.some(([id]) => !boards.some(board => board.id === id))) throw new LocalizedError('invalidCameraData')
   const { cameras: migratedCameras, ...migrated } = migrateSpaces({ ...workspace, boards, sharedNotes, templates, studio, cameras: viewports })
   return { workspace: migrated, cameras: migratedCameras, preferences }
 }
@@ -195,8 +204,11 @@ export function mergeBackup(current: Workspace, saved: WorkspaceSnapshot) {
   const boardIds = remap(current.boards.map(board => board.id), saved.workspace.boards.map(board => board.id))
   const noteIds = remap(Object.keys(previous), Object.keys(notes))
   const templateIds = remap((current.templates ?? []).map(item => item.id), (saved.workspace.templates ?? []).map(item => item.id))
+  const welcomeId = current.boards.some(board => board.welcome) ? undefined : saved.workspace.boards.find(board => board.welcome)?.id
   const boards = saved.workspace.boards.map(board => ({
     ...board, id: boardIds.get(board.id)!,
+    welcome: board.id === welcomeId ? true as const : undefined,
+    trash: board.trash && { ...board.trash, root: boardIds.get(board.trash.root)! },
     releasedBoardIds: board.releasedBoardIds?.flatMap(id => boardIds.has(id) ? [boardIds.get(id)!] : []),
     cards: board.cards.map(card => ({
       ...card, boardId: card.boardId ? boardIds.get(card.boardId) : undefined,

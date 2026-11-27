@@ -1,15 +1,16 @@
+import { t, type MessageKey } from './language'
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { Copy, Ellipsis, Palette, Pencil, Trash2, X } from 'lucide-react'
 import type { Camera, Card, CardTone } from './model'
 import { clamp } from './spring'
 import { useSpringSurface } from './springSurface'
 
-const tones: { tone?: CardTone; title: string }[] = [
-  { title: 'По умолчанию' },
-  { tone: 'sand', title: 'Песочный' },
-  { tone: 'sage', title: 'Шалфейный' },
-  { tone: 'slate', title: 'Сланцевый' },
-  { tone: 'rose', title: 'Пыльная роза' },
+const tones: { tone?: CardTone; title: MessageKey }[] = [
+  { title: 'default' },
+  { tone: 'sand', title: 'sand' },
+  { tone: 'sage', title: 'sage' },
+  { tone: 'slate', title: 'slate' },
+  { tone: 'rose', title: 'dustyRose' },
 ]
 const supportsColor = (card: Card) => card.kind === 'note' || card.kind === 'sticky' || card.kind === 'checklist' || card.kind === 'section'
 
@@ -88,35 +89,35 @@ export function CardActions({ card, cameraRef, paintRef, size, available, edit, 
   }
 
   return <div className="card-actions-anchor" data-overlay style={anchor && { left: anchor.x, top: anchor.y, width: anchor.width }}>
-    <div ref={surface} className="card-actions spring-surface" role="group" aria-label="Действия с карточкой" aria-hidden={!shown} inert={!shown}
+    <div ref={surface} className="card-actions spring-surface" role="group" aria-label={t('cardActions')} aria-hidden={!shown} inert={!shown}
       onKeyDown={event => {
         if (event.key !== 'Escape') return
         if (showColors) { event.preventDefault(); closeColors(true) }
         if (showOptions) { event.preventDefault(); setOptionsFor(undefined); more.current?.focus({ preventScroll: true }) }
       }}>
       {target && (showColors ? <>
-        <div role="group" aria-label="Цвет карточки" className="card-colors">
-          {tones.map(({ title, tone }, index) => <button ref={index === 0 ? firstColor : undefined} key={title} type="button" className="color-swatch" title={title} aria-label={title} data-tone={tone}
+        <div role="group" aria-label={t('cardColor')} className="card-colors">
+          {tones.map(({ title, tone }, index) => <button ref={index === 0 ? firstColor : undefined} key={title} type="button" className="color-swatch" title={t(title)} aria-label={t(title)} data-tone={tone}
             aria-pressed={target.tone === tone} onClick={event => {
               if (target.tone !== tone) recolor(target.id, tone)
               closeColors(event.detail === 0)
             }} />)}
         </div>
-        <button type="button" title="Закрыть выбор цвета" aria-label="Закрыть выбор цвета" onClick={event => closeColors(event.detail === 0)}><X size={15} /></button>
+        <button type="button" title={t('closeColorPicker')} aria-label={t('closeColorPicker')} onClick={event => closeColors(event.detail === 0)}><X size={15} /></button>
       </> : <>
-        <button type="button" title="Редактировать карточку" aria-label="Редактировать карточку" onClick={() => edit(target)}><Pencil size={16} /></button>
-        <button type="button" title="Дублировать карточку" aria-label="Дублировать карточку" onClick={() => duplicate(target)}><Copy size={16} /></button>
-        {supportsColor(target) && <button type="button" ref={colorButton} title="Изменить цвет" aria-label="Изменить цвет" aria-expanded={false}
+        <button type="button" title={t('editCard')} aria-label={t('editCard')} onClick={() => edit(target)}><Pencil size={16} /></button>
+        <button type="button" title={t('duplicateCard')} aria-label={t('duplicateCard')} onClick={() => duplicate(target)}><Copy size={16} /></button>
+        {supportsColor(target) && <button type="button" ref={colorButton} title={t('changeColor')} aria-label={t('changeColor')} aria-expanded={false}
           onClick={event => {
             setOptionsFor(undefined)
             focusColor.current = event.detail === 0
             setColorFor(target.id)
           }}><Palette size={16} /></button>}
-        <button type="button" ref={more} aria-expanded={showOptions} title="Другие действия" aria-label="Другие действия" onClick={event => {
+        <button type="button" ref={more} aria-expanded={showOptions} title={t('moreActions')} aria-label={t('moreActions')} onClick={event => {
           focusOption.current = event.detail === 0
           setOptionsFor(showOptions ? undefined : target.id)
         }}><Ellipsis size={16} /></button>
-        <button type="button" className="remove-card" title="Удалить карточку" aria-label="Удалить карточку" onClick={() => remove(target.id)}><Trash2 size={16} /></button>
+        <button type="button" className="remove-card" title={t('deleteCard')} aria-label={t('deleteCard')} onClick={() => remove(target.id)}><Trash2 size={16} /></button>
       </>)}
       {target && showOptions && !showColors && <div className={`popover object-options${anchor && size.h - anchor.y < 260 ? ' above' : ''}`}
         style={anchor && { left: clamp(anchor.width - 190, 8 - anchor.x, Math.max(8 - anchor.x, size.w - 198 - anchor.x)) }}>
