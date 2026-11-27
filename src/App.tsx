@@ -21,16 +21,16 @@ import { emptyStudio, type StudioData } from './studio'
 import type { EmbedMetadata } from './embeds'
 import type { WorkspaceSnapshot } from './workspaceBackup'
 import { clearStudioBoardReferences, moveToTrash, retainTrashedTiles, trashBoardIds, withoutBoardReferences } from './boardTrash'
-import { readLanguage, translate } from './language'
+import { applyLanguage, readLanguage, t, type Language } from './language'
 
 const Studio = lazy(() => import('./StudioView'))
 const DataSettings = lazy(() => import('./DataSettings'))
 
-const sections = [
-  { id: 'home', title: 'Главная', icon: House, description: '' },
-  { id: 'studio', title: 'Контент-студия', icon: Clapperboard, description: 'Пространство для творческих проектов.' },
-  { id: 'study', title: 'Учебный центр', icon: GraduationCap, description: 'Пространство для учёбы и конспектов.' },
-  { id: 'sandbox', title: 'Песочница', icon: Boxes, description: 'Интерактивные доски для свободной работы.' },
+const getSections = () => [
+  { id: 'home', title: t('home'), icon: House, description: '' },
+  { id: 'studio', title: t('contentStudio'), icon: Clapperboard, description: t('studioDescription') },
+  { id: 'study', title: t('studyCenter'), icon: GraduationCap, description: t('studyDescription') },
+  { id: 'sandbox', title: t('sandbox'), icon: Boxes, description: t('sandboxDescription') },
 ] as const
 type SourcePatch = { id: string; expected: NoteContent; restore: NoteContent }
 type StudioFrame = { data:StudioData; patch?:TransferPatch }
@@ -39,13 +39,19 @@ type History = { past: HistoryFrame[]; future: HistoryFrame[] }
 type BoardDialog = { type: 'create' } | { type: 'rename' | 'template'; board: Board }
 
 export default function App() {
+  const [language, setLanguage] = useState(readLanguage)
+  const sections = getSections()
+  function changeLanguage(next: Language) {
+    applyLanguage(next)
+    setLanguage(next)
+  }
   const [studio, setStudio] = useState<StudioData>(emptyStudio)
   const studioHistory = useRef<{past:StudioFrame[];future:StudioFrame[]}>({past:[],future:[]})
   const [allBoards, setBoards] = useState<Board[]>([])
   const [trashUndo, setTrashUndo] = useState<string[]>([])
   const [trashNotice, setTrashNotice] = useState(false)
   const [trashConfirmation, setTrashConfirmation] = useState<{ ids: string[]; empty: boolean }>()
-  const trashTitle = translate('Корзина', 'Trash')
+  const trashTitle = t('trash')
   const trashRoots = useMemo(() => allBoards.filter(board => board.trash?.root === board.id), [allBoards])
   const trashed = useMemo(() => new Set(allBoards.filter(board => board.trash).map(board => board.id)), [allBoards])
   const boards = useMemo(() => allBoards.filter(board => !board.trash), [allBoards])
@@ -204,7 +210,7 @@ export default function App() {
     if (board && readCurrentCamera.current) viewports.set(board.id, readCurrentCamera.current())
     return {
       workspace: { boards: allBoards, active, sharedNotes: noteStore.current, templates, studio }, cameras: viewports,
-      preferences: { dock: readDockEdge(), snap: snapObjects, appearance },
+      preferences: { dock: readDockEdge(), snap: snapObjects, appearance, language },
     }
   }
 
@@ -224,6 +230,7 @@ export default function App() {
       writeDockEdge(backup.preferences.dock)
       changeSnap(backup.preferences.snap)
       if (backup.preferences.appearance) setAppearance(backup.preferences.appearance)
+      if (backup.preferences.language) changeLanguage(backup.preferences.language)
     }
   }
 
@@ -410,7 +417,7 @@ export default function App() {
     }
   }
 
-  const availableTemplates = [...starterTemplates, ...templates]
+  const availableTemplates = [...starterTemplates(), ...templates]
 
   function submitBoard(name: string, templateId?: string) {
     if (dialog?.type === 'create') {
@@ -511,18 +518,18 @@ export default function App() {
       setBoardMenu(false)
     }
     return [
-      ...(single ? [{ title: 'Переименовать', icon: <Pencil size={16} />, action: () => showDialog({ type: 'rename', board: target }) }] : []),
-      { title: favorite ? 'Добавить в избранное' : 'Убрать из избранного', icon: <Star size={16} />, action: () => {
+      ...(single ? [{ title: t('rename'), icon: <Pencil size={16} />, action: () => showDialog({ type: 'rename', board: target }) }] : []),
+      { title: favorite ? t('addToFavorites') : t('removeFromFavorites'), icon: <Star size={16} />, action: () => {
         const ids = new Set(targets.map(item => item.id))
         setBoards(current => current.map(item => ids.has(item.id) ? { ...item, favorite } : item))
         setBoardMenu(false)
       } },
-      { title: 'Привязка объектов', checked: snapObjects, icon: <span className="menu-check" aria-hidden="true">{snapObjects && <Check size={12} />}</span>, action: () => changeSnap(!snapObjects) },
+      { title: t('snapObjects'), checked: snapObjects, icon: <span className="menu-check" aria-hidden="true">{snapObjects && <Check size={12} />}</span>, action: () => changeSnap(!snapObjects) },
       ...(single ? [
-        { title: 'Сохранить как шаблон', icon: <Layers3 size={16} />, action: () => showDialog({ type: 'template', board: target }) },
-        { title: 'Экспорт доски', icon: <Download size={16} />, action: () => { setBoardMenu(false); setExportBoard(target.id) } },
+        { title: t('saveAsTemplate'), icon: <Layers3 size={16} />, action: () => showDialog({ type: 'template', board: target }) },
+        { title: t('exportBoard'), icon: <Download size={16} />, action: () => { setBoardMenu(false); setExportBoard(target.id) } },
       ] : []),
-      { title: translate('Переместить в корзину', 'Move to trash'), icon: <Trash2 size={16} />, danger: true, action: () => trashBoards(targets) },
+      { title: t('moveToTrash'), icon: <Trash2 size={16} />, danger: true, action: () => trashBoards(targets) },
     ]
   }
 
@@ -537,8 +544,8 @@ export default function App() {
     }}>
     <FloatingSidebar active={board ? 'sandbox' : studioOpen ? 'studio' : active} menuOpen={boardMenu === 'sidebar'}>
         <div className="navigation">
-          <h2 data-sidebar-label>Пространства</h2>
-          <nav aria-label="Пространства">
+          <h2 data-sidebar-label>{t('spaces')}</h2>
+          <nav aria-label={t('spaces')}>
             {sections.map(({ id, title, icon: Icon }) => <button key={id} title={title} aria-label={title} onClick={() => navigate(id)}
               className={`nav-item${active === id || id==='studio'&&studioOpen || (id === 'sandbox' && board) ? ' nav-active' : ''}`} aria-current={active === id ? 'page' : undefined}>
               <Icon size={17} strokeWidth={1.7} /><span data-sidebar-label>{title}</span>
@@ -547,13 +554,13 @@ export default function App() {
         </div>
         <div className="sidebar-divider" />
         <div className="board-list">
-          <div className="board-list-title"><h2 data-sidebar-label>Мои доски</h2><button className="icon-button" title="Новая доска" aria-label="Новая доска" disabled={!loaded} onClick={() => setDialog({ type: 'create' })}><Plus size={17} /></button></div>
-          <nav aria-label="Мои доски">
+          <div className="board-list-title"><h2 data-sidebar-label>{t('myBoards')}</h2><button className="icon-button" title={t('newBoard')} aria-label={t('newBoard')} disabled={!loaded} onClick={() => setDialog({ type: 'create' })}><Plus size={17} /></button></div>
+          <nav aria-label={t('myBoards')}>
             {roots.map(item => <div key={item.id} className={`board-row${active === item.id ? ' current-board' : ''}`}>
               <button className="board-link" onClick={() => navigate(item.id)} title={item.name} aria-label={item.name} aria-current={active === item.id ? 'page' : undefined}>
                 {item.favorite ? <Star size={16} strokeWidth={1.65} fill='currentColor' /> : <FolderKanban size={16} strokeWidth={1.65} />}<span data-sidebar-label>{item.name}</span>
               </button>
-              <button className="icon-button board-more" aria-label={`Действия доски «${item.name}»`} title="Действия доски" aria-expanded={menuBoardId === item.id && boardMenu === 'sidebar'} aria-controls="workspace-board-menu" onClick={event => {
+              <button className="icon-button board-more" aria-label={t('actionsForBoard', item.name)} title={t('boardActions')} aria-expanded={menuBoardId === item.id && boardMenu === 'sidebar'} aria-controls="workspace-board-menu" onClick={event => {
                 boardMenuTrigger.current = event.currentTarget
                 sidebarMenuTrigger.current = event.detail === 0 ? event.currentTarget : null
                 setMenuBoardId(item.id)
@@ -571,13 +578,13 @@ export default function App() {
     </FloatingSidebar>
     <main>
       <header className="topbar">
-        <nav className="workspace-history" aria-label="История переходов">
-          <button className="icon-button" type="button" aria-label="Назад" title="Назад (Alt + ←)" disabled={previousRoute < 0} onClick={() => stepRoute(previousRoute)}><ArrowLeft size={16} /></button>
-          <button className="icon-button" type="button" aria-label="Вперёд" title="Вперёд (Alt + →)" disabled={nextRoute < 0} onClick={() => stepRoute(nextRoute)}><ArrowRight size={16} /></button>
+        <nav className="workspace-history" aria-label={t('navigationHistory')}>
+          <button className="icon-button" type="button" aria-label={t('back')} title={t('backShortcut')} disabled={previousRoute < 0} onClick={() => stepRoute(previousRoute)}><ArrowLeft size={16} /></button>
+          <button className="icon-button" type="button" aria-label={t('forward')} title={t('forwardShortcut')} disabled={nextRoute < 0} onClick={() => stepRoute(nextRoute)}><ArrowRight size={16} /></button>
         </nav>
         <div className="breadcrumbs">
           {board ? <>
-            <span className="breadcrumb-section"><Boxes size={16} /><span>Песочница</span></span>
+            <span className="breadcrumb-section"><Boxes size={16} /><span>{t('sandbox')}</span></span>
             {ancestors.map(parent => <span className="breadcrumb-parent" key={parent.id}>
               <ChevronRight size={14} /><button onClick={() => navigate(parent.id)}>{parent.name}</button>
             </span>)}
@@ -587,17 +594,17 @@ export default function App() {
         </div>
         <div className="topbar-actions">
           {(loaded || status === 'error') && <div className={`save-state save-${status}`} aria-live="polite">
-            {status === 'saved' ? <><CircleCheck size={15} /> Сохранено локально</> : status === 'saving' ? <><LoaderCircle size={15} /> Сохраняем…</>
-              : <button onClick={retrySaving}><CircleAlert size={15} /> {loaded ? 'Повторить сохранение' : 'Повторить загрузку'}</button>}
+            {status === 'saved' ? <><CircleCheck size={15} /> {t('savedLocally')}</> : status === 'saving' ? <><LoaderCircle size={15} /> {t('saving')}</>
+              : <button onClick={retrySaving}><CircleAlert size={15} /> {loaded ? t('retrySaving') : t('retryLoading')}</button>}
           </div>}
           {loaded && <div className="topbar-tools">
-            <button className="icon-button" aria-label="Поиск по Workspace" aria-keyshortcuts="Control+K Meta+K" title="Поиск (Ctrl/⌘ + K)" onClick={() => { setBoardMenu(false); setPanel('search') }}><Search size={17} /></button>
-            <button className="icon-button" aria-label="Горячие клавиши" title="Горячие клавиши (?)" onClick={() => { setBoardMenu(false); setPanel('shortcuts') }}><Keyboard size={17} /></button>
-            <button className="icon-button" aria-label="Настройки Workspace" title="Настройки Workspace" onClick={() => { setBoardMenu(false); setPanel('settings') }}><Settings2 size={17} /></button>
+            <button className="icon-button" aria-label={t('searchWorkspace')} aria-keyshortcuts="Control+K Meta+K" title={t('searchShortcut')} onClick={() => { setBoardMenu(false); setPanel('search') }}><Search size={17} /></button>
+            <button className="icon-button" aria-label={t('keyboardShortcuts')} title={t('keyboardShortcutsHint')} onClick={() => { setBoardMenu(false); setPanel('shortcuts') }}><Keyboard size={17} /></button>
+            <button className="icon-button" aria-label={t('workspaceSettings')} title={t('workspaceSettings')} onClick={() => { setBoardMenu(false); setPanel('settings') }}><Settings2 size={17} /></button>
           </div>}
-          {board && <><span className="topbar-divider" /><button className="icon-button board-settings" aria-label="Меню доски" title="Меню доски" aria-expanded={boardMenu === 'topbar'} onClick={event => { boardMenuTrigger.current = event.currentTarget; setMenuBoardId(board.id); setBoardMenu(boardMenu === 'topbar' ? false : 'topbar') }}><Ellipsis size={20} /></button></>}
+          {board && <><span className="topbar-divider" /><button className="icon-button board-settings" aria-label={t('boardMenu')} title={t('boardMenu')} aria-expanded={boardMenu === 'topbar'} onClick={event => { boardMenuTrigger.current = event.currentTarget; setMenuBoardId(board.id); setBoardMenu(boardMenu === 'topbar' ? false : 'topbar') }}><Ellipsis size={20} /></button></>}
           {menuBoard && <>
-            {boardMenu && <button className="dismiss-menu" aria-label="Закрыть меню доски" onClick={() => setBoardMenu(false)} />}
+            {boardMenu && <button className="dismiss-menu" aria-label={t('closeBoardMenu')} onClick={() => setBoardMenu(false)} />}
             <BoardMenu trigger={boardMenuTrigger} open={Boolean(boardMenu)}>
               {boardActions([menuBoard]).map(({ title, action, icon, danger, checked }, index) =>
                 <button key={title} ref={index === 0 ? firstBoardAction : undefined} type="button" role={checked === undefined ? undefined : 'menuitemcheckbox'}
@@ -611,26 +618,26 @@ export default function App() {
         boardDestinations={viewBoards.filter(item => item.id !== board.id && (!item.nested || parents.has(item.id) || item.nestedModified))} transferCards={transferCards}
         cacheEmbed={(id, url, metadata) => cacheEmbed(board.id, id, url, metadata)} cameraReader={readCurrentCamera} exportRequested={board.id === exportBoard} exportHandled={() => setExportBoard('')}
         undo={() => restore('undo')} redo={() => restore('redo')} canUndo={Boolean(history?.past.length)} canRedo={Boolean(history?.future.length)} />
-        : studioOpen && loaded ? <Suspense fallback={<p className="studio-empty" role="status">Загружаем студию…</p>}>
+        : studioOpen && loaded ? <Suspense fallback={<p className="studio-empty" role="status">{t('loadingStudio')}</p>}>
           <Studio data={studio} boards={byId} active={active} go={navigate} openMaterial={openMaterial} commit={commitStudio}
             canUndo={Boolean(studioHistory.current.past.length)} canRedo={Boolean(studioHistory.current.future.length)} undo={()=>restoreStudio(true)} redo={()=>restoreStudio(false)}/>
         </Suspense> : active === 'home' ? <BoardGallery boards={roots} navigate={navigate} boardActions={boardActions}
-          header={<><h1>Главная</h1><button className="button primary" onClick={() => setDialog({ type: 'create' })}><Plus size={17} /> Новая доска</button></>}
-          heading="Недавние доски" empty="Здесь появятся ваши доски."
-          backgroundActions={[{ title: 'Создать доску', icon: <Plus size={16} />, action: () => setDialog({ type: 'create' }) }]} />
-        : active === 'trash' ? <BoardGallery key="trash" boards={trashPreviews} heading={translate('Удалённые доски', 'Deleted boards')}
-          empty={translate('Корзина пуста.', 'Trash is empty.')}
+          header={<><h1>{t('home')}</h1><button className="button primary" onClick={() => setDialog({ type: 'create' })}><Plus size={17} /> {t('newBoard')}</button></>}
+          heading={t('recentBoards')} empty={t('yourBoardsWillAppearHere')}
+          backgroundActions={[{ title: t('createBoard'), icon: <Plus size={16} />, action: () => setDialog({ type: 'create' }) }]} />
+        : active === 'trash' ? <BoardGallery key="trash" boards={trashPreviews} heading={t('deletedBoards')}
+          empty={t('trashIsEmpty')}
           header={<><h1>{trashTitle}</h1><button className="button danger" disabled={!trashRoots.length}
-            onClick={() => setTrashConfirmation({ ids: trashRoots.map(item => item.id), empty: true })}><Trash2 size={16} />{translate('Очистить корзину', 'Empty trash')}</button></>}
+            onClick={() => setTrashConfirmation({ ids: trashRoots.map(item => item.id), empty: true })}><Trash2 size={16} />{t('emptyTrash')}</button></>}
           boardActions={targets => [
-            { title: translate('Восстановить', 'Restore'), icon: <RotateCcw size={16} />, action: () => restoreTrashed(targets.map(item => item.id)) },
-            { title: translate('Удалить навсегда', 'Delete permanently'), icon: <Trash2 size={16} />, danger: true,
+            { title: t('restore'), icon: <RotateCcw size={16} />, action: () => restoreTrashed(targets.map(item => item.id)) },
+            { title: t('deletePermanently'), icon: <Trash2 size={16} />, danger: true,
               action: () => setTrashConfirmation({ ids: targets.map(item => item.id), empty: false }) },
           ]} />
           : loaded && <div className="placeholder">
             <div className="space-icon">{section && <section.icon size={25} strokeWidth={1.5} />}</div>
             <h1>{section?.title}</h1><p>{section?.description}</p>
-            {active === 'sandbox' ? <button className="button primary" onClick={() => setDialog({ type: 'create' })}><Plus size={16} /> Новая доска</button> : <span className="placeholder-tag">В разработке</span>}
+            {active === 'sandbox' ? <button className="button primary" onClick={() => setDialog({ type: 'create' })}><Plus size={16} /> {t('newBoard')}</button> : <span className="placeholder-tag">{t('inDevelopment')}</span>}
           </div>}
     </main>
     {exportBoard && exportBoard !== active && byId.get(exportBoard) && <div className="background-export" aria-hidden="true">
@@ -645,24 +652,23 @@ export default function App() {
       else setJump(undefined)
     }} />}
     {panel === 'shortcuts' && <ShortcutsDialog close={() => setPanel(undefined)} />}
-    {panel === 'settings' && <Suspense fallback={<WorkspaceDialog title="Настройки Workspace" close={() => setPanel(undefined)}>
-      <p className="workspace-dialog-note" role="status">Загружаем настройки…</p>
+    {panel === 'settings' && <Suspense fallback={<WorkspaceDialog title={t('workspaceSettings')} close={() => setPanel(undefined)}>
+      <p className="workspace-dialog-note" role="status">{t('loadingSettings')}</p>
     </WorkspaceDialog>}>
-      <DataSettings close={() => setPanel(undefined)} appearance={appearance} setAppearance={setAppearance} snap={snapObjects} setSnap={changeSnap} snapshot={snapshot} restore={importBackup} />
+      <DataSettings close={() => setPanel(undefined)} appearance={appearance} setAppearance={setAppearance} language={language} setLanguage={changeLanguage} snap={snapObjects} setSnap={changeSnap} snapshot={snapshot} restore={importBackup} />
     </Suspense>}
     {trashNotice && trashUndo.length > 0 && <div className="trash-notice" role="status">
-      <span>{translate(`В корзину перемещено досок: ${trashUndo.length}`, `Boards moved to trash: ${trashUndo.length}`)}</span>
-      <button type="button" className="button" aria-keyshortcuts="Control+Z Meta+Z" onClick={() => restoreTrashed(trashUndo)}>{translate('Отменить', 'Undo')}</button>
-      <button type="button" className="icon-button" aria-label={translate('Закрыть уведомление', 'Dismiss notification')} onClick={() => setTrashNotice(false)}><X size={16} /></button>
+      <span>{t('boardsMovedToTrash', trashUndo.length)}</span>
+      <button type="button" className="button" aria-keyshortcuts="Control+Z Meta+Z" onClick={() => restoreTrashed(trashUndo)}>{t('undo')}</button>
+      <button type="button" className="icon-button" aria-label={t('dismissNotification')} onClick={() => setTrashNotice(false)}><X size={16} /></button>
     </div>}
-    {trashConfirmation && <WorkspaceDialog title={trashConfirmation.empty ? translate('Очистить корзину', 'Empty trash') : translate('Удалить навсегда', 'Delete permanently')}
+    {trashConfirmation && <WorkspaceDialog title={trashConfirmation.empty ? t('emptyTrash') : t('deletePermanently')}
       icon={<Trash2 size={17} />} close={() => setTrashConfirmation(undefined)}>
       <div className="trash-confirm">
-        <p>{translate('Выбранные доски, их вложенные доски и файлы будут удалены без возможности восстановления.',
-          'The selected boards, their nested boards, and their files will be permanently deleted.')}</p>
+        <p>{t('confirmPermanentDelete')}</p>
         <footer className="dialog-footer">
-          <button type="button" className="button" autoFocus onClick={() => setTrashConfirmation(undefined)}>{translate('Отмена', 'Cancel')}</button>
-          <button type="button" className="button danger" onClick={purgeTrashed}>{translate('Удалить навсегда', 'Delete permanently')}</button>
+          <button type="button" className="button" autoFocus onClick={() => setTrashConfirmation(undefined)}>{t('cancel')}</button>
+          <button type="button" className="button danger" onClick={purgeTrashed}>{t('deletePermanently')}</button>
         </footer>
       </div>
     </WorkspaceDialog>}
@@ -763,7 +769,7 @@ function BoardGallery({ boards, navigate, header, heading, empty, boardActions, 
       setContext(undefined)
       if (focus) contextTrigger.current?.focus({ preventScroll: true })
     }} actions={targets.length ? [
-      ...(targets.length === 1 && navigate ? [{ title: 'Открыть', icon: <FolderKanban size={16} />, action: () => navigate(targets[0].id) }] : []),
+      ...(targets.length === 1 && navigate ? [{ title: t('open'), icon: <FolderKanban size={16} />, action: () => navigate(targets[0].id) }] : []),
       ...boardActions(targets),
     ] : backgroundActions} />
   </div>
@@ -797,20 +803,20 @@ function BoardForm({ value, templates, onClose, onSubmit }: {
   const dialog = useRef<HTMLDialogElement>(null)
   const [name, setName] = useState(value.type === 'rename' || value.type === 'template' ? value.board.name : '')
   const [template, setTemplate] = useState('blank')
-  const title = value.type === 'create' ? 'Новая доска' : value.type === 'rename' ? 'Переименовать доску' : 'Сохранить как шаблон'
+  const title = value.type === 'create' ? t('newBoard') : value.type === 'rename' ? t('renameBoard') : t('saveAsTemplate')
   useEffect(() => { dialog.current?.showModal() }, [])
   return <dialog ref={dialog} className="dialog" onCancel={event => { event.preventDefault(); onClose() }}>
     <form onSubmit={event => { event.preventDefault(); if (name.trim()) onSubmit(name.trim(), template) }}>
-      <div className="dialog-heading"><FolderKanban size={19} /><h2>{title}</h2><button type="button" className="icon-button" onClick={onClose} aria-label="Закрыть"><X size={17} /></button></div>
-      <label className="field">Название<input autoFocus required maxLength={80} value={name} placeholder="Название доски" onChange={event => setName(event.target.value)} /></label>
-      {value.type === 'create' && <div className="field">Шаблон
-        <GlassSelect label="Шаблон доски" value={template} options={[{ value: 'blank', label: 'Пустая доска' }, ...templates.map(item => ({ value: item.id, label: item.name }))]}
+      <div className="dialog-heading"><FolderKanban size={19} /><h2>{title}</h2><button type="button" className="icon-button" onClick={onClose} aria-label={t('close')}><X size={17} /></button></div>
+      <label className="field">{t('name')}<input autoFocus required maxLength={80} value={name} placeholder={t('boardName')} onChange={event => setName(event.target.value)} /></label>
+      {value.type === 'create' && <div className="field">{t('template')}
+        <GlassSelect label={t('boardTemplate')} value={template} options={[{ value: 'blank', label: t('blankBoard') }, ...templates.map(item => ({ value: item.id, label: item.name }))]}
           change={id => {
             setTemplate(id)
             if (!name.trim()) setName(templates.find(item => item.id === id)?.name ?? '')
           }} />
       </div>}
-      <footer className="dialog-footer"><button type="button" className="button" onClick={onClose}>Отмена</button><button type="submit" className="button primary">{value.type === 'create' ? 'Создать' : 'Сохранить'}</button></footer>
+      <footer className="dialog-footer"><button type="button" className="button" onClick={onClose}>{t('cancel')}</button><button type="submit" className="button primary">{value.type === 'create' ? t('create') : t('save')}</button></footer>
     </form>
   </dialog>
 }

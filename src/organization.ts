@@ -1,3 +1,4 @@
+import { t } from './language'
 import { bounds } from './geometry'
 import { uid, type Board, type Card } from './model'
 
@@ -157,7 +158,7 @@ export function groupCards(board: Board, ids: string[]) {
   const chosen = new Set(items.map(card => card.id))
   const parentId = items[0].parentId
   const box = bounds(items)
-  const group: Card = { id: uid(), kind: 'group', title: 'Группа', body: '', parentId, ...box }
+  const group: Card = { id: uid(), kind: 'group', title: t('groupCard'), body: '', parentId, ...box }
   return { group, cards: [...board.cards.map(card => chosen.has(card.id) ? { ...card, parentId: group.id } : card), group] }
 }
 

@@ -1,3 +1,4 @@
+import { t } from './language'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 
@@ -14,7 +15,7 @@ export function MediaDialog({ title, close, full = false, children }: { title: s
       event.preventDefault()
       close()
     }}>
-    <header><h2>{title}</h2><button type="button" className="icon-button" aria-label="Закрыть просмотр" onClick={close}><X size={19} /></button></header>
+    <header><h2>{title}</h2><button type="button" className="icon-button" aria-label={t('closePreview')} onClick={close}><X size={19} /></button></header>
     {children}
   </dialog>
 }

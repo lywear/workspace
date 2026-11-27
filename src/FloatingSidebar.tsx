@@ -1,3 +1,4 @@
+import { t } from './language'
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { Layers3, Pin, PinOff } from 'lucide-react'
 import { useSidebarMotion } from './sidebarMotion'
@@ -39,7 +40,7 @@ export function FloatingSidebar({ active, menuOpen, children }: {
     setTapped(false)
   }
 
-  return <aside ref={sidebar} className={`sidebar${expanded ? '' : ' collapsed'}`} aria-label="Навигация Workspace"
+  return <aside ref={sidebar} className={`sidebar${expanded ? '' : ' collapsed'}`} aria-label={t('workspaceNavigation')}
     onPointerEnter={event => {
       if (!canHover(event)) return
       pointerInside.current = true
@@ -68,7 +69,7 @@ export function FloatingSidebar({ active, menuOpen, children }: {
       close()
     }}>
     <header className="sidebar-header">
-      <button ref={trigger} className="brand" aria-label="Навигация" aria-expanded={expanded} aria-controls="workspace-navigation"
+      <button ref={trigger} className="brand" aria-label={t('navigation')} aria-expanded={expanded} aria-controls="workspace-navigation"
         onClick={() => {
           if (pinned) return
           if (expanded) close()
@@ -77,8 +78,8 @@ export function FloatingSidebar({ active, menuOpen, children }: {
         <span className="brand-icon"><Layers3 size={18} strokeWidth={2} /></span>
         <span data-sidebar-label>Workspace</span>
       </button>
-      <button className="icon-button sidebar-pin" type="button" aria-label="Закрепить панель" aria-pressed={pinned}
-        title={pinned ? 'Открепить панель' : 'Закрепить панель'} onClick={() => {
+      <button className="icon-button sidebar-pin" type="button" aria-label={t('pinSidebar')} aria-pressed={pinned}
+        title={pinned ? t('unpinSidebar') : t('pinSidebar')} onClick={() => {
           setPinned(!pinned)
           setTapped(false)
         }}>

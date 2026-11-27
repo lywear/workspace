@@ -2,6 +2,8 @@ import type { Artwork } from './artwork'
 import type { EmbedMetadata } from './embeds'
 import type { JSONContent } from '@tiptap/react'
 
+import { t, type MessageKey } from './language'
+
 export type Kind = 'note' | 'sticky' | 'checklist' | 'image' | 'link' | 'column' | 'section' | 'group' | 'board' | 'drawing' | 'shape' | 'line' | 'palette' | 'file' | 'document' | 'table' | 'video' | 'audio' | 'pdf' | 'embed'
 export type CardTone = 'sand' | 'sage' | 'slate' | 'rose'
 export type Task = { id: string; text: string; done: boolean }
@@ -24,10 +26,14 @@ export type Board = {
   cards: Card[]; connections: Connection[]; camera?: Camera; nested?: boolean; nestedModified?: boolean; favorite?: boolean; formerInbox?: boolean; releasedBoardIds?: string[]
 }
 
-export const kinds: Record<Kind, string> = {
-  note: 'Текстовая заметка', sticky: 'Стикер', checklist: 'Чек-лист', image: 'Изображение', link: 'Ссылка',
-  column: 'Колонка', section: 'Секция', group: 'Группа', board: 'Вложенная доска',
-  drawing: 'Рисунок', shape: 'Фигура', line: 'Линия', palette: 'Палитра', file: 'Файл', document: 'Документ', table: 'Таблица', video: 'Видео', audio: 'Аудио', pdf: 'PDF', embed: 'Встроенный контент'
+export const kinds: Record<Kind, MessageKey> = {
+  note: 'textNote', sticky: 'stickyNote', checklist: 'checklist', image: 'image', link: 'link',
+  column: 'columnCard', section: 'section', group: 'groupCard', board: 'nestedBoard',
+  drawing: 'drawing', shape: 'shape', line: 'line', palette: 'palette', file: 'file', document: 'document', table: 'table', video: 'video', audio: 'audio', pdf: 'pdf', embed: "embed"
+}
+
+export function kindLabel(kind: Kind) {
+  return t(kinds[kind])
 }
 
 export const colors = ['#aa91f0', '#79b2a0', '#d5a485', '#8ca4dd', '#c592ba']

@@ -1,3 +1,4 @@
+import { t } from './language'
 import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from 'react'
 import { Grip, PanelLeft, PanelTop, PanelBottom } from 'lucide-react'
 import { clamp, snap, spring, springLoop } from './spring'
@@ -6,9 +7,9 @@ export type DockEdge = 'bottom' | 'top' | 'left'
 const key = 'workspace:tool-settings-dock'
 const dockChange = 'workspace:tool-dock-changed'
 export const dockEdges = [
-  { edge: 'bottom', label: 'Над доком', Icon: PanelBottom },
-  { edge: 'top', label: 'Под верхней панелью', Icon: PanelTop },
-  { edge: 'left', label: 'Под боковой панелью', Icon: PanelLeft },
+  { edge: 'bottom', label: 'aboveTheDock', Icon: PanelBottom },
+  { edge: 'top', label: 'belowTheTopBar', Icon: PanelTop },
+  { edge: 'left', label: 'belowTheSidebar', Icon: PanelLeft },
 ] as const
 
 export function readDockEdge(): DockEdge {
@@ -164,9 +165,9 @@ export function ToolSettingsDock({ dock, children }: { dock: RefObject<HTMLDivEl
 
   const destination = dockEdges.find(item => item.edge === preview)
   return <>
-    {destination && <div className="tool-settings-target" data-edge={destination.edge} aria-hidden="true"><destination.Icon size={15} />{destination.label}</div>}
+    {destination && <div className="tool-settings-target" data-edge={destination.edge} aria-hidden="true"><destination.Icon size={15} />{t(destination.label)}</div>}
     <div ref={node} className="tool-settings" data-overlay data-dragging={Boolean(preview)}>
-      <button type="button" className="icon-button tool-settings-grip" title="Перетащить или нажать для смены положения" aria-label="Переместить настройки инструмента"
+      <button type="button" className="icon-button tool-settings-grip" title={t('dragOrClickToChangePlacement')} aria-label={t('moveToolSettings')}
         onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={event => finish(event, true)} onLostPointerCapture={event => finish(event, true)}
         onClick={() => {
           if (skipClick.current) { skipClick.current = false; return }

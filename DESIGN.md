@@ -73,6 +73,10 @@ Trash is a permanent row below the board list. Its gallery uses the same preview
 
 Trashed boards keep their original IDs, nesting, camera, media and shared note links. References remain associated while a board is in Trash. Restoring the board makes existing Studio references available again and preserves later project edits. Archives include Trash groups and remap their IDs when restoring copies.
 
+## Language
+
+Settings switch the system interface between Russian and English immediately and store the choice locally. Dates, numbers and built-in options use the selected locale. Names and content stored on boards, in templates and in Studio retain their saved text.
+
 ## Content Studio
 
 The Studio overview prioritizes current projects, upcoming publications and recent materials. The idea bank and production views share project filters. Status changes are available from the project as well as by dragging between Kanban columns. Project details contain script, storyboard, material and task tabs, with linked reference boards using the regular canvas. Calendar dates are optional. Right-click empty space in Projects or the Idea Bank to create the corresponding item.

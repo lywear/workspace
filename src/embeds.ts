@@ -1,3 +1,4 @@
+import { t } from './language'
 import { safeUrl } from './model'
 
 export type EmbedProvider = 'youtube' | 'pinterest' | 'vimeo' | 'spotify' | 'soundcloud' | 'figma' | 'github' | 'image'
@@ -6,9 +7,13 @@ export type EmbedSource = {
   provider: EmbedProvider; original: string; title: string; player?: string; image?: string; endpoint?: string
 }
 
-export const providerNames: Record<EmbedProvider, string> = {
+const providerNames: Record<Exclude<EmbedProvider, 'image'>, string> = {
   youtube: 'YouTube', pinterest: 'Pinterest', vimeo: 'Vimeo', spotify: 'Spotify',
-  soundcloud: 'SoundCloud', figma: 'Figma', github: 'GitHub', image: 'Изображение',
+  soundcloud: 'SoundCloud', figma: 'Figma', github: 'GitHub',
+}
+
+export function providerName(provider: EmbedProvider) {
+  return provider === 'image' ? t('image') : providerNames[provider]
 }
 
 type Match = (url: URL, host: string, path: string[]) => Omit<EmbedSource, 'original'> | undefined
@@ -23,7 +28,7 @@ const providers: Match[] = [
       ? path[0] === 'watch' ? url.searchParams.get('v') : ['shorts', 'embed', 'live'].includes(path[0]) ? path[1] : undefined
       : undefined
     if (!id || !videoId.test(id)) return
-    return { provider: 'youtube', title: 'Видео YouTube',
+    return { provider: 'youtube', title: t('youtubeVideo'),
       player: `https://www.youtube-nocookie.com/embed/${id}?autoplay=0&playsinline=1`,
       image: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
       endpoint: oembed('https://www.youtube.com/oembed?format=json&url=', `https://www.youtube.com/watch?v=${id}`) }
@@ -31,7 +36,7 @@ const providers: Match[] = [
   (_url, host, path) => {
     if (!['pinterest.com', 'www.pinterest.com', 'ru.pinterest.com', 'pinterest.ru', 'www.pinterest.ru'].includes(host) ||
       path[0] !== 'pin' || !/^\d{6,25}$/.test(path[1] ?? '')) return
-    return { provider: 'pinterest', title: 'Пин Pinterest', player: `https://assets.pinterest.com/ext/embed.html?id=${path[1]}` }
+    return { provider: 'pinterest', title: t('pinterestPin'), player: `https://assets.pinterest.com/ext/embed.html?id=${path[1]}` }
   },
   (url, host, path) => {
     if (!['vimeo.com', 'www.vimeo.com', 'player.vimeo.com'].includes(host)) return
@@ -40,7 +45,7 @@ const providers: Match[] = [
     const id = path[index]
     const hash = url.searchParams.get('h') || (index === 0 ? path[1] : undefined)
     const access = hash && /^[a-f\d]{6,16}$/i.test(hash) ? hash : undefined
-    return { provider: 'vimeo', title: 'Видео Vimeo',
+    return { provider: 'vimeo', title: t('vimeoVideo'),
       player: `https://player.vimeo.com/video/${id}?autoplay=0${access ? `&h=${access}` : ''}`,
       endpoint: oembed('https://vimeo.com/api/oembed.json?url=', `https://vimeo.com/${id}${access ? '/' + access : ''}`) }
   },
@@ -49,7 +54,7 @@ const providers: Match[] = [
     const [type, id] = path.filter(part => part !== 'embed' && !/^intl-/.test(part))
     if (!['track', 'album', 'artist', 'playlist', 'episode', 'show'].includes(type) || !/^[a-z\d]{22}$/i.test(id ?? '')) return
     const canonical = `https://open.spotify.com/${type}/${id}`
-    return { provider: 'spotify', title: 'Аудио Spotify', player: `https://open.spotify.com/embed/${type}/${id}`,
+    return { provider: 'spotify', title: t('spotifyAudio'), player: `https://open.spotify.com/embed/${type}/${id}`,
       endpoint: oembed('https://open.spotify.com/oembed?url=', canonical) }
   },
   (url, host, path) => {
@@ -57,7 +62,7 @@ const providers: Match[] = [
     if (host === 'on.soundcloud.com' ? path.length !== 1 : path.length < 2 || ['discover', 'search', 'you', 'charts', 'pages'].includes(path[0])) return
     const source = new URL(url)
     source.protocol = 'https:'
-    return { provider: 'soundcloud', title: 'Аудио SoundCloud',
+    return { provider: 'soundcloud', title: t('soundcloudAudio'),
       player: oembed('https://w.soundcloud.com/player/?auto_play=false&visual=false&url=', source.href),
       endpoint: oembed('https://soundcloud.com/oembed?format=json&url=', source.href) }
   },
@@ -71,7 +76,7 @@ const providers: Match[] = [
       const value = url.searchParams.get(key)
       if (value) player.searchParams.set(key, value)
     }
-    return { provider: 'figma', title: type === 'proto' ? 'Прототип Figma' : 'Файл Figma', player: player.href }
+    return { provider: 'figma', title: type === 'proto' ? t('figmaPrototype') : t('figmaFile'), player: player.href }
   },
   (_url, host, path) => {
     if (host !== 'github.com' && host !== 'www.github.com') return
@@ -83,7 +88,7 @@ const providers: Match[] = [
     return { provider: 'github', title: `${owner}/${repo}`, endpoint: `https://api.github.com/repos/${owner}/${repo}` }
   },
   url => /\.(avif|gif|jpe?g|png|svg|webp|bmp|ico)$/i.test(url.pathname)
-    ? { provider: 'image', title: 'Изображение по ссылке', image: url.href } : undefined,
+    ? { provider: 'image', title: t('linkedImage'), image: url.href } : undefined,
 ]
 
 export function detectEmbed(value?: string): EmbedSource | undefined {

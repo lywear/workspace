@@ -1,6 +1,7 @@
+import { t } from './language'
 import { useRef, type PointerEvent } from 'react'
 import { ArrowUpRight, Check, ChevronDown, ChevronRight, Expand, ImagePlus, Link2, Lock } from 'lucide-react'
-import { kinds, safeUrl, type Board, type Card } from './model'
+import { kindLabel, safeUrl, type Board, type Card } from './model'
 import { kindIcons } from './icons'
 import { Graphic } from './ArtworkView'
 import { PaletteCard } from './PaletteCard'
@@ -44,7 +45,7 @@ export function CanvasCard({ card, selected, connecting, edit, nested, erasing, 
   const source = useImage(card.image)
   const url = safeUrl(card.url)
   const linkImage = card.kind === 'link' && safeUrl(card.linkPreview?.image)?.href
-  const title = card.title || card.embedMetadata?.title || card.linkPreview?.title || url?.hostname.replace(/^www\./, '') || kinds[card.kind]
+  const title = card.title || card.embedMetadata?.title || card.linkPreview?.title || url?.hostname.replace(/^www\./, '') || kindLabel(card.kind)
   const body = card.body || card.linkPreview?.description
   return (
     <article className={`card card-${card.kind}${selected ? ' selected' : ''}${connecting ? ' connecting' : ''}${edit ? ' editing' : ''}${erasing ? ' erasing' : ''}`}
@@ -61,11 +62,11 @@ export function CanvasCard({ card, selected, connecting, edit, nested, erasing, 
         if (onOpen) onOpen()
         else onEdit(fieldAt(event.target) ?? lastField.current)
       }} aria-label={title}>
-      {!card.art && <header className="card-kicker"><Icon size={14} /><span>{isContainer(card) && !edit ? card.title || kinds[card.kind] : kinds[card.kind]}</span>
-        {card.linkedNoteId && <Link2 size={13} aria-label="Связанная заметка" />}
-        {card.locked && <Lock size={12} aria-label="Позиция заблокирована" />}
+      {!card.art && <header className="card-kicker"><Icon size={14} /><span>{isContainer(card) && !edit ? card.title || kindLabel(card.kind) : kindLabel(card.kind)}</span>
+        {card.linkedNoteId && <Link2 size={13} aria-label={t('linkedNote')} />}
+        {card.locked && <Lock size={12} aria-label={t('positionLocked')} />}
         {isContainer(card) && childCount !== undefined && <small>{childCount}</small>}
-        {onToggle && !edit && <button type="button" className="container-toggle" aria-label={card.collapsed ? 'Раскрыть колонку' : 'Свернуть колонку'} aria-expanded={!card.collapsed}
+        {onToggle && !edit && <button type="button" className="container-toggle" aria-label={card.collapsed ? t('expandColumn') : t('collapseColumn')} aria-expanded={!card.collapsed}
           onDoubleClick={event => event.stopPropagation()} onClick={onToggle}>{card.collapsed ? <ChevronRight size={15} /> : <ChevronDown size={15} />}</button>}
       </header>}
       {card.art ? <Graphic card={card} /> : edit ? <InlineCardEditor card={card} edit={edit} /> : nested ? <>
@@ -73,7 +74,7 @@ export function CanvasCard({ card, selected, connecting, edit, nested, erasing, 
         <div className="nested-title"><h2>{nested.name}</h2><span>{nested.cards.length}</span></div>
       </> : card.kind === 'palette' ? <PaletteCard card={card} /> : card.kind === 'embed' ? <SmartEmbed key={card.url} card={card} open={onEmbed} cache={cacheEmbed} /> : !isContainer(card) && <>
         {card.kind === 'image' && (source
-          ? <CardImage className="card-media" source={source} annotations={card.imageAnnotations} view={card.imageView} alt={card.title || 'Изображение на доске'} />
+          ? <CardImage className="card-media" source={source} annotations={card.imageAnnotations} view={card.imageView} alt={card.title || t('imageOnBoard')} />
           : <div className="card-media image-empty"><ImagePlus size={27} /></div>)}
         {(card.kind === 'video' || card.kind === 'audio') && card.attachment && <MediaPlayer key={card.attachment.name} file={card.attachment} video={card.kind === 'video'} />}
         {linkImage && <img key={linkImage} className="link-preview-image" src={linkImage} alt="" loading="lazy" referrerPolicy="no-referrer" onError={event => { event.currentTarget.hidden = true }} />}
@@ -88,17 +89,17 @@ export function CanvasCard({ card, selected, connecting, edit, nested, erasing, 
                 <span className="check-box">{task.done && <Check size={11} strokeWidth={3} />}</span>
                 <span>{task.text}</span>
               </label>)}
-              {!card.tasks?.some(task => task.text) && <p className="card-body">Добавьте пункты</p>}
-            </div> : card.table ? <TableCard table={card.table} /> : card.richText ? <RichPreview content={card.richText} /> : body ? <p data-inline-field="body" className="card-body">{body}</p> : card.kind === 'sticky' && <p className="card-body">Новый стикер</p>}
+              {!card.tasks?.some(task => task.text) && <p className="card-body">{t('addChecklistItems')}</p>}
+            </div> : card.table ? <TableCard table={card.table} /> : card.richText ? <RichPreview content={card.richText} /> : body ? <p data-inline-field="body" className="card-body">{body}</p> : card.kind === 'sticky' && <p className="card-body">{t('newStickyNote')}</p>}
             {card.kind === 'link' && url && <span data-inline-field="url" className="link-domain">{card.linkPreview?.site || url.hostname.replace(/^www\./, '')}</span>}
           </div>
-          {card.kind === 'link' && url && <a className="link-open" href={url.href} target="_blank" rel="noreferrer" aria-label="Открыть ссылку" onDoubleClick={event => event.stopPropagation()}><ArrowUpRight size={17} /></a>}
-          {onPdf && <button type="button" className="link-open" aria-label="Просмотреть PDF" onDoubleClick={event => event.stopPropagation()} onClick={onPdf}><Expand size={17} /></button>}
+          {card.kind === 'link' && url && <a className="link-open" href={url.href} target="_blank" rel="noreferrer" aria-label={t('openLink')} onDoubleClick={event => event.stopPropagation()}><ArrowUpRight size={17} /></a>}
+          {onPdf && <button type="button" className="link-open" aria-label={t('viewPdf')} onDoubleClick={event => event.stopPropagation()} onClick={onPdf}><Expand size={17} /></button>}
           {card.attachment && <AttachmentDownload file={card.attachment} />}
           {card.kind === 'image' && <OriginalDownload source={source} name={card.image instanceof File ? card.image.name : ''} />}
         </div>
       </>}
-      {selected && !connecting && !edit && !card.locked && card.kind !== 'group' && <button className="resize-handle" aria-label="Изменить размер" title="Изменить размер" onPointerDown={onResize} onDoubleClick={event => event.stopPropagation()} />}
+      {selected && !connecting && !edit && !card.locked && card.kind !== 'group' && <button className="resize-handle" aria-label={t('resize')} title={t('resize')} onPointerDown={onResize} onDoubleClick={event => event.stopPropagation()} />}
     </article>
   )
 }

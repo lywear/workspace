@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { kinds, type Kind } from './model'
 import { accents, themes } from './preferences'
+import { languages } from './language'
 
 const text = z.string()
 const id = text.min(1).max(200)
@@ -64,5 +65,5 @@ export const backupManifest = z.object({
   media: z.array(z.object({ path: text.regex(/^media\/\d+$/), size: z.number().int().nonnegative(), type: text,
     sha256: text.regex(/^[a-f\d]{64}$/), name: text.optional(), modified: z.number().optional() })),
   cameras: z.array(z.tuple([id, camera])),
-  preferences: z.object({ dock: z.enum(['bottom', 'top', 'left']), snap: z.boolean(), appearance: z.object({ theme: z.enum(themes), accent: z.enum(accents) }).optional() }),
+  preferences: z.object({ dock: z.enum(['bottom', 'top', 'left']), snap: z.boolean(), appearance: z.object({ theme: z.enum(themes), accent: z.enum(accents) }).optional(), language: z.enum(languages).optional() }),
 })
