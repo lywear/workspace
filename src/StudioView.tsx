@@ -185,7 +185,7 @@ export default function Studio({data,boards,active,go,openMaterial,commit,undo,r
         </section>)}
       </section>}
       {(idea||project&&tab==='materials')&&<section className="studio-list">
-        <div className="studio-actions"><button className="button" disabled={!board} onClick={()=>go(item.boardId)}><FolderKanban size={16}/> Доска референсов</button>
+        <div className="studio-actions">{!board&&<button className="button" onClick={()=>{const created=newBrief(item.title,item.platform).board;commit(project?{...data,projects:data.projects.map(p=>p.id===project.id?{...p,boardId:created.id}:p)}:{...data,ideas:data.ideas.map(i=>i.id===item.id?{...i,boardId:created.id}:i)},created)}}>Создать доску референсов</button>}<button className="button" disabled={!board} onClick={()=>go(item.boardId)}><FolderKanban size={16}/> Доска референсов</button>
           {board&&<FileInput label="Прикрепить файл" add={file=>addMaterial(file)}/>}</div>
         {board&&<LinkInput add={value=>addMaterial(value)}/>}
         {board?.cards.map(c=><button className="studio-row" key={c.id} onClick={()=>openMaterial(board.id,c.id)}><strong>{materialName(c)}</strong><span>{kinds[c.kind]}</span></button>)}

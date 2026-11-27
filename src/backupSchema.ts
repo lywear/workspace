@@ -48,7 +48,7 @@ const board = z.object({
 })
 const template = z.object({ id, name: text, board, branches: z.array(board) })
 
-const brief = z.object({id,title:text,description:text,category:text,tags:text,platform:z.enum(['tiktok','youtube']),boardId:id})
+const brief = z.object({id,title:text,description:text,category:text,tags:text,platform:z.enum(['tiktok','youtube']),boardId:z.union([id,z.literal('')])})
 const studioSchema = z.object({ideas:z.array(brief),projects:z.array(brief.extend({
   format:z.enum(['short','long','review','experiment']),status:z.enum(['idea','prep','shoot','edit','ready','published']),date:text,
   script:z.partialRecord(z.enum(['hook','main','ending']),z.object({body:text,richText:rich.optional()})),

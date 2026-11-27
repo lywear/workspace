@@ -857,3 +857,4 @@ main { min-width: 0; display: flex; flex-direction: column; height: 100%; }
 .studio-card-body span, .studio-card-body small { color: #bcbcbc; font-size: 12px; }
 .studio-card-body progress { width: 100%; height: 5px; accent-color: #ddd; }
 .studio-selection-box { position: fixed; z-index: 9; border: 1px solid #ddd; background: #ffffff1c; pointer-events: none; }
+.board-menu button { min-height: 29px; font-size: 12px; }

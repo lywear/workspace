@@ -169,7 +169,7 @@ export async function readBackup(file: File): Promise<WorkspaceSnapshot> {
   verifyBoards(boards, sharedNotes ?? {})
   const studio=workspace.studio as StudioData|undefined
   const briefs=[...studio?.ideas??[],...studio?.projects??[]]
-  if(new Set(briefs.map(item=>item.id)).size!==briefs.length||briefs.some(item=>!boards.some(board=>board.id===item.boardId)))
+  if(new Set(briefs.map(item=>item.id)).size!==briefs.length||briefs.some(item=>item.boardId && !boards.some(board=>board.id===item.boardId)))
     throw new Error('В архиве есть неверная ссылка на доску проекта')
   for (const template of templates ?? []) verifyBoards([template.board, ...template.branches], {})
   const viewports = new Map(cameras)
@@ -206,7 +206,7 @@ export function mergeBackup(current: Workspace, saved: WorkspaceSnapshot) {
   const previousStudio=current.studio??emptyStudio
   const sourceStudio=saved.workspace.studio??emptyStudio
   const studioIds=remap([...previousStudio.ideas,...previousStudio.projects].map(i=>i.id),[...sourceStudio.ideas,...sourceStudio.projects].map(i=>i.id))
-  const copyBrief=<T extends {id:string;boardId:string}>(item:T)=>({...item,id:studioIds.get(item.id)!,boardId:boardIds.get(item.boardId)!})
+  const copyBrief=<T extends {id:string;boardId:string}>(item:T)=>({...item,id:studioIds.get(item.id)!,boardId:item.boardId ? boardIds.get(item.boardId)! : ''})
   const studioRoute=saved.workspace.active.startsWith('studio:')?studioIds.get(saved.workspace.active.slice(7)):undefined
   const workspace: Workspace = {
     boards: [...current.boards, ...boards],
