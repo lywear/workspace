@@ -5,7 +5,7 @@ import { uid } from './model'
 import { isContainer } from './organization'
 import type { SharedNotes } from './sharedNotes'
 import { emptyStudio, type StudioData } from './studio'
-import type { Workspace } from './storage'
+import { migrateSpaces, type Workspace } from './storage'
 import type { DockEdge } from './ToolSettingsDock'
 
 type Preferences = { dock: DockEdge; snap: boolean }
@@ -174,7 +174,8 @@ export async function readBackup(file: File): Promise<WorkspaceSnapshot> {
   for (const template of templates ?? []) verifyBoards([template.board, ...template.branches], {})
   const viewports = new Map(cameras)
   if (viewports.size !== cameras.length || cameras.some(([id]) => !boards.some(board => board.id === id))) throw new Error('Некорректные данные камеры')
-  return { workspace: { ...workspace, boards, sharedNotes, templates, studio }, cameras: viewports, preferences }
+  const { cameras: migratedCameras, ...migrated } = migrateSpaces({ ...workspace, boards, sharedNotes, templates, studio, cameras: viewports })
+  return { workspace: migrated, cameras: migratedCameras, preferences }
 }
 
 export function mergeBackup(current: Workspace, saved: WorkspaceSnapshot) {

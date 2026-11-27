@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, type ReactNode } from 'react'
 import { useSpringSurface } from './springSurface'
 import { useVerticalMorph } from './verticalMorph'
 
-export type ObjectAction = { title: string; action: () => void; icon?: ReactNode; danger?: boolean }
+export type ObjectAction = { title: string; action: () => void; icon?: ReactNode; danger?: boolean; checked?: boolean }
 
 export function ObjectMenu({ position, actions, close }: {
   position?: { x: number; y: number }; actions: ObjectAction[]; close: (focus?: boolean) => void
@@ -46,7 +46,7 @@ export function ObjectMenu({ position, actions, close }: {
       controls[next]?.focus()
     }}>
     <div className="menu-highlight" data-morph-marker aria-hidden="true" hidden />
-    {actions.map(item => <button type="button" role="menuitem" className={`object-menu-item${item.danger ? ' danger-text' : ''}`} key={item.title} onClick={() => {
+    {actions.map(item => <button type="button" role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={item.checked} className={`object-menu-item${item.danger ? ' danger-text' : ''}`} key={item.title} onClick={() => {
       close(true); item.action()
     }}>{item.icon}{item.title}</button>)}
   </div>

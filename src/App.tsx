@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Archive, ArrowLeft, ArrowRight, Boxes, Check, ChevronRight, CircleCheck, CircleAlert, Clapperboard, Download, Ellipsis, FolderKanban, GraduationCap, House, Inbox, Keyboard, Layers3, LoaderCircle, Pencil, Plus, Search, Settings2, Star, Trash2, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Boxes, Check, ChevronRight, CircleCheck, CircleAlert, Clapperboard, Download, Ellipsis, FolderKanban, GraduationCap, House, Keyboard, Layers3, LoaderCircle, Pencil, Plus, Search, Settings2, Star, Trash2, X } from 'lucide-react'
 import Canvas from './Canvas'
+import { ObjectMenu, type ObjectAction } from './ObjectMenu'
 import { BoardPreview } from './BoardPreview'
 import { FloatingSidebar } from './FloatingSidebar'
 import { colors, uid, type Board, type Camera } from './model'
@@ -15,7 +16,7 @@ import { useSpringSurface } from './springSurface'
 import { readDockEdge, writeDockEdge } from './ToolSettingsDock'
 import { fromTemplate, saveTemplate, starterTemplates, type BoardTemplate } from './templates'
 import { contentMatches, resolveNotes, stripSharedContent, type NoteChange, type NoteContent, type SharedNotes } from './sharedNotes'
-import { applyTransfer, inboxId, prepareTransfer, transferableCards, type TransferMode, type TransferPatch } from './boardTransfer'
+import { applyTransfer, prepareTransfer, transferableCards, type TransferMode, type TransferPatch } from './boardTransfer'
 import { emptyStudio, type StudioData } from './studio'
 import type { EmbedMetadata } from './embeds'
 import type { WorkspaceSnapshot } from './workspaceBackup'
@@ -25,17 +26,15 @@ const DataSettings = lazy(() => import('./DataSettings'))
 
 const sections = [
   { id: 'home', title: 'Главная', icon: House, description: '' },
-  { id: 'inbox', title: 'Входящие', icon: Inbox, description: 'Место для быстрых записей и материалов.' },
   { id: 'studio', title: 'Контент-студия', icon: Clapperboard, description: 'Пространство для творческих проектов.' },
   { id: 'study', title: 'Учебный центр', icon: GraduationCap, description: 'Пространство для учёбы и конспектов.' },
   { id: 'sandbox', title: 'Песочница', icon: Boxes, description: 'Интерактивные доски для свободной работы.' },
-  { id: 'library', title: 'Библиотека', icon: Archive, description: 'Место для полезных материалов и ссылок.' },
 ] as const
 type SourcePatch = { id: string; expected: NoteContent; restore: NoteContent }
 type StudioFrame = { data:StudioData; patch?:TransferPatch }
 type HistoryFrame = { board: Board; source?: SourcePatch; transfer?: TransferPatch }
 type History = { past: HistoryFrame[]; future: HistoryFrame[] }
-type BoardDialog = { type: 'create' } | { type: 'rename' | 'delete' | 'template'; board: Board }
+type BoardDialog = { type: 'create' } | { type: 'rename' | 'template'; board: Board } | { type: 'delete'; boards: Board[] }
 
 export default function App() {
   const [studio, setStudio] = useState<StudioData>(emptyStudio)
@@ -73,7 +72,7 @@ export default function App() {
   const viewBoards = useMemo(() => resolveNotes(boards, sharedNotes), [boards, sharedNotes])
   const byId = useMemo(() => new Map(viewBoards.map(item => [item.id, item])), [viewBoards])
   const parents = useMemo(() => boardParents(boards), [boards])
-  const roots = useMemo(() => rootBoards(boards, parents).filter(item => item.id !== inboxId)
+  const roots = useMemo(() => rootBoards(boards, parents)
     .sort((a, b) => Number(Boolean(b.favorite)) - Number(Boolean(a.favorite))), [boards, parents])
   const board = byId.get(active)
   const menuBoard = byId.get(menuBoardId)
@@ -230,14 +229,8 @@ export default function App() {
     setBoardMenu(false)
     setJump(undefined)
     let id = destination
-    if (id === 'inbox') {
-      id = inboxId
-      if (!rawById.has(id)) {
-        const inbox: Board = { id, name: 'Входящие', color: '#888888', updated: Date.now(), cards: [], connections: [] }
-        setBoards(current => current.some(item => item.id === inboxId) ? current : [...current, inbox])
-      }
-    } else if (id === 'sandbox') {
-      if (board && board.id !== inboxId) return
+    if (id === 'sandbox') {
+      if (board) return
       id = [...roots].sort((a, b) => b.updated - a.updated)[0]?.id ?? 'sandbox'
     }
     if (id === active) return
@@ -329,11 +322,6 @@ export default function App() {
       [applyTransfer(target, patch)], source, undefined, patch)
   }
 
-  function toggleFavorite(id: string) {
-    setBoards(current => current.map(item => item.id === id ? { ...item, favorite: !item.favorite } : item))
-    setBoardMenu(false)
-  }
-
   function cacheEmbed(boardId: string, cardId: string, url: string | undefined, metadata: EmbedMetadata) {
     setBoards(current => {
       const board = current.find(item => item.id === boardId)
@@ -404,40 +392,78 @@ export default function App() {
       }), undefined, parent)
       else setBoards(current => current.map(item => item.id === id ? { ...item, name, updated: Date.now() } : item))
     } else if (dialog?.type === 'delete') {
-      const id = dialog.board.id
-      if ([...studio.ideas,...studio.projects].some(item=>item.boardId===id)) {
-        setStudio(current=>({ideas:current.ideas.map(i=>i.boardId===id?{...i,boardId:''}:i),projects:current.projects.map(p=>p.boardId===id?{...p,boardId:'',scenes:p.scenes.map(scene=>({...scene,mediaId:undefined}))}:p)}))
-        studioHistory.current={past:[],future:[]}
+      const ids = new Set(dialog.boards.map(item => item.id))
+      if ([...studio.ideas, ...studio.projects].some(item => ids.has(item.boardId))) {
+        setStudio(current => ({
+          ideas: current.ideas.map(item => ids.has(item.boardId) ? { ...item, boardId: '' } : item),
+          projects: current.projects.map(item => ids.has(item.boardId)
+            ? { ...item, boardId: '', scenes: item.scenes.map(scene => ({ ...scene, mediaId: undefined })) } : item),
+        }))
+        studioHistory.current = { past: [], future: [] }
       }
-      const parent = parents.get(id)
+      const [target] = dialog.boards
+      const parent = dialog.boards.length === 1 ? parents.get(target.id) : undefined
       if (parent) {
-        apply(current => removeCards(current, current.cards.filter(card => card.boardId === id).map(card => card.id), ''), undefined, parent)
+        apply(current => removeCards(current, current.cards.filter(card => card.boardId === target.id).map(card => card.id), ''), undefined, parent)
         navigate(parent.id)
       } else {
-        const promoted = new Set([...(dialog.board.releasedBoardIds ?? []), ...dialog.board.cards.flatMap(card => card.boardId ? [card.boardId] : [])])
-        const remaining = boards.filter(item => item.id !== id).map(item => promoted.has(item.id) ? { ...item, nested: false } : item)
-        histories.current.delete(id)
-        removedBoards.current.add(id)
-        cameras.current.delete(id)
-        pendingCameras.current.delete(id)
-        updateCameraError(id, false)
-        setBoards(remaining)
-        if (active === id) navigate(roots.find(item => item.id !== id)?.id ?? promoted.values().next().value ?? 'sandbox')
+        const promoted = new Set(dialog.boards.flatMap(item => [
+          ...(item.releasedBoardIds ?? []), ...item.cards.flatMap(card => card.boardId ? [card.boardId] : []),
+        ]))
+        setBoards(current => current.filter(item => !ids.has(item.id)).map(item => promoted.has(item.id) ? { ...item, nested: false } : item))
+        for (const id of ids) {
+          histories.current.delete(id)
+          removedBoards.current.add(id)
+          cameras.current.delete(id)
+          pendingCameras.current.delete(id)
+          updateCameraError(id, false)
+        }
+        if (ids.has(active)) navigate(roots.find(item => !ids.has(item.id))?.id ?? promoted.values().next().value ?? 'sandbox')
       }
     }
     setDialog(undefined)
   }
 
+  function boardActions(targets: Board[]): ObjectAction[] {
+    const [target] = targets
+    const single = targets.length === 1
+    const favorite = !targets.every(item => item.favorite)
+    function showDialog(value: BoardDialog) {
+      setDialog(value)
+      setBoardMenu(false)
+    }
+    return [
+      ...(single ? [{ title: 'Переименовать', icon: <Pencil size={16} />, action: () => showDialog({ type: 'rename', board: target }) }] : []),
+      { title: favorite ? 'Добавить в избранное' : 'Убрать из избранного', icon: <Star size={16} />, action: () => {
+        const ids = new Set(targets.map(item => item.id))
+        setBoards(current => current.map(item => ids.has(item.id) ? { ...item, favorite } : item))
+        setBoardMenu(false)
+      } },
+      { title: 'Привязка объектов', checked: snapObjects, icon: <span className="menu-check" aria-hidden="true">{snapObjects && <Check size={12} />}</span>, action: () => changeSnap(!snapObjects) },
+      ...(single ? [
+        { title: 'Сохранить как шаблон', icon: <Layers3 size={16} />, action: () => showDialog({ type: 'template', board: target }) },
+        { title: 'Экспорт доски', icon: <Download size={16} />, action: () => { setBoardMenu(false); setExportBoard(target.id) } },
+      ] : []),
+      { title: single ? 'Удалить доску' : 'Удалить доски', icon: <Trash2 size={16} />, danger: true, action: () => showDialog({ type: 'delete', boards: targets }) },
+    ]
+  }
+
   const status = cameraError ? 'error' : saveState
 
-  return <div className={board ? 'shell board-open' : 'shell'}>
-    <FloatingSidebar active={board ? board.id === inboxId ? 'inbox' : 'sandbox' : studioOpen ? 'studio' : active} menuOpen={boardMenu === 'sidebar'}>
+  return <div className={board ? 'shell board-open' : 'shell'}
+    onContextMenu={event => {
+      if (event.target instanceof Element && !event.target.closest('input, textarea, [contenteditable]')) event.preventDefault()
+    }}
+    onDragStart={event => {
+      if (event.target instanceof Element && !event.target.closest('input, textarea, [contenteditable], [draggable="true"]')) event.preventDefault()
+    }}>
+    <FloatingSidebar active={board ? 'sandbox' : studioOpen ? 'studio' : active} menuOpen={boardMenu === 'sidebar'}>
         <div className="navigation">
           <h2 data-sidebar-label>Пространства</h2>
           <nav aria-label="Пространства">
             <div className="nav-highlight" data-morph-marker aria-hidden="true" />
             {sections.map(({ id, title, icon: Icon }) => <button key={id} title={title} aria-label={title} onClick={() => navigate(id)}
-              className={`nav-item${active === id || id==='studio'&&studioOpen || (id === 'sandbox' && board && board.id !== inboxId) || (id === 'inbox' && active === inboxId) ? ' nav-active' : ''}`} aria-current={active === id || id === 'inbox' && active === inboxId ? 'page' : undefined}>
+              className={`nav-item${active === id || id==='studio'&&studioOpen || (id === 'sandbox' && board) ? ' nav-active' : ''}`} aria-current={active === id ? 'page' : undefined}>
               <Icon size={17} strokeWidth={1.7} /><span data-sidebar-label>{title}</span>
             </button>)}
           </nav>
@@ -468,7 +494,7 @@ export default function App() {
         </nav>
         <div className="breadcrumbs">
           {board ? <>
-            <span className="breadcrumb-section">{board.id === inboxId ? <Inbox size={16} /> : <Boxes size={16} />}<span>{board.id === inboxId ? 'Workspace' : 'Песочница'}</span></span>
+            <span className="breadcrumb-section"><Boxes size={16} /><span>Песочница</span></span>
             {ancestors.map(parent => <span className="breadcrumb-parent" key={parent.id}>
               <ChevronRight size={14} /><button onClick={() => navigate(parent.id)}>{parent.name}</button>
             </span>)}
@@ -489,24 +515,22 @@ export default function App() {
           {menuBoard && <>
             {boardMenu && <button className="dismiss-menu" aria-label="Закрыть меню доски" onClick={() => setBoardMenu(false)} />}
             <BoardMenu trigger={boardMenuTrigger} open={Boolean(boardMenu)}>
-              {menuBoard.id !== inboxId && <button ref={firstBoardAction} onClick={() => { setDialog({ type: 'rename', board: menuBoard }); setBoardMenu(false) }}><Pencil size={16} /> Переименовать</button>}
-              {menuBoard.id !== inboxId && <button onClick={() => toggleFavorite(menuBoard.id)}><Star size={16} /> {menuBoard.favorite ? 'Убрать из избранного' : 'Добавить в избранное'}</button>}
-              <button type="button" role="menuitemcheckbox" aria-checked={snapObjects} onClick={() => changeSnap(!snapObjects)}><span className="menu-check" aria-hidden="true">{snapObjects && <Check size={12} />}</span>Привязка объектов</button>
-              <button onClick={() => { setDialog({ type: 'template', board: menuBoard }); setBoardMenu(false) }}><Layers3 size={16} /> Сохранить как шаблон</button>
-              <button onClick={() => { setBoardMenu(false); setExportBoard(menuBoard.id) }}><Download size={16} /> Экспорт доски</button>
-              {menuBoard.id !== inboxId && <button className="danger-text" onClick={() => { setDialog({ type: 'delete', board: menuBoard }); setBoardMenu(false) }}><Trash2 size={16} /> Удалить доску</button>}
+              {boardActions([menuBoard]).map(({ title, action, icon, danger, checked }, index) =>
+                <button key={title} ref={index === 0 ? firstBoardAction : undefined} type="button" role={checked === undefined ? undefined : 'menuitemcheckbox'}
+                  aria-checked={checked} className={danger ? 'danger-text' : undefined} onClick={action}>{icon}{title}</button>
+              )}
             </BoardMenu>
           </>}
         </div>
       </header>
       {board ? <Canvas key={board.id} board={board} boards={byId} openBoard={navigate} initialCamera={cameras.current.get(board.id) ?? board.camera} snapObjects={snapObjects} focusRequest={jump?.boardId === board.id ? jump : undefined} apply={(change, additions, note) => apply(change, additions, undefined, note)} storeCamera={camera => storeCamera(board.id, camera)}
-        boardDestinations={viewBoards.filter(item => item.id !== board.id && (item.id === inboxId || !item.nested || parents.has(item.id) || item.nestedModified))} transferCards={transferCards}
+        boardDestinations={viewBoards.filter(item => item.id !== board.id && (!item.nested || parents.has(item.id) || item.nestedModified))} transferCards={transferCards}
         cacheEmbed={(id, url, metadata) => cacheEmbed(board.id, id, url, metadata)} cameraReader={readCurrentCamera} exportRequested={board.id === exportBoard} exportHandled={() => setExportBoard('')}
         undo={() => restore('undo')} redo={() => restore('redo')} canUndo={Boolean(history?.past.length)} canRedo={Boolean(history?.future.length)} />
         : studioOpen && loaded ? <Suspense fallback={<p className="studio-empty" role="status">Загружаем студию…</p>}>
           <Studio data={studio} boards={byId} active={active} go={navigate} openMaterial={openMaterial} commit={commitStudio}
             canUndo={Boolean(studioHistory.current.past.length)} canRedo={Boolean(studioHistory.current.future.length)} undo={()=>restoreStudio(true)} redo={()=>restoreStudio(false)}/>
-        </Suspense> : active === 'home' ? <Home boards={roots} navigate={navigate} create={() => setDialog({ type: 'create' })} />
+        </Suspense> : active === 'home' ? <Home boards={roots} navigate={navigate} boardActions={boardActions} create={() => setDialog({ type: 'create' })} />
           : loaded && <div className="placeholder">
             <div className="space-icon">{section && <section.icon size={25} strokeWidth={1.5} />}</div>
             <h1>{section?.title}</h1><p>{section?.description}</p>
@@ -530,25 +554,103 @@ export default function App() {
     </WorkspaceDialog>}>
       <DataSettings close={() => setPanel(undefined)} snap={snapObjects} setSnap={changeSnap} snapshot={snapshot} restore={importBackup} />
     </Suspense>}
-    {dialog && <BoardForm reference={dialog.type==='delete' && [...studio.ideas,...studio.projects].some(item=>item.boardId===dialog.board.id)} value={dialog} templates={availableTemplates} onClose={() => setDialog(undefined)} onSubmit={submitBoard} />}
+    {dialog && <BoardForm reference={dialog.type==='delete' && [...studio.ideas,...studio.projects].some(item => dialog.boards.some(board => board.id === item.boardId))} value={dialog} templates={availableTemplates} onClose={() => setDialog(undefined)} onSubmit={submitBoard} />}
   </div>
 }
 
-function Home({ boards, navigate, create }: { boards: Board[]; navigate: (id: string) => void; create: () => void }) {
+function Home({ boards, navigate, create, boardActions }: {
+  boards: Board[]; navigate: (id: string) => void; create: () => void; boardActions: (boards: Board[]) => ObjectAction[]
+}) {
+  const [selected, setSelected] = useState<string[]>([])
+  const [context, setContext] = useState<{ x: number; y: number; ids: string[] }>()
+  const [box, setBox] = useState<{ left: number; top: number; width: number; height: number }>()
+  const drag = useRef<{ id: number; x: number; y: number; initial: string[] }>(undefined)
+  const contextTrigger = useRef<HTMLElement>(null)
   const recent = [...boards].sort((a, b) => Number(Boolean(b.favorite)) - Number(Boolean(a.favorite)) || b.updated - a.updated)
-  return <div className="home">
+  const targets = context ? recent.filter(item => context.ids.includes(item.id)) : []
+
+  function openContext(x: number, y: number, trigger: HTMLElement, id?: string) {
+    const ids = id ? selected.includes(id) ? selected : [id] : []
+    contextTrigger.current = trigger
+    setSelected(ids)
+    setContext({ x, y, ids })
+  }
+
+  return <div className="home" tabIndex={-1}
+    onContextMenu={event => {
+      if (event.defaultPrevented || !(event.target instanceof Element) || event.target.closest('button, [data-overlay]')) return
+      event.preventDefault()
+      openContext(event.clientX, event.clientY, event.currentTarget)
+    }}
+    onPointerDown={event => {
+      if (!event.isPrimary || event.button !== 0 || event.pointerType !== 'mouse' ||
+        !(event.target instanceof Element) || event.target.closest('button, [data-overlay]')) return
+      if (event.target === event.currentTarget && event.clientX >= event.currentTarget.getBoundingClientRect().left + event.currentTarget.clientWidth) return
+      event.preventDefault()
+      const initial = event.ctrlKey || event.metaKey || event.shiftKey ? selected : []
+      drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, initial }
+      setSelected(initial)
+      event.currentTarget.setPointerCapture(event.pointerId)
+    }}
+    onPointerMove={event => {
+      const start = drag.current
+      if (!start || event.pointerId !== start.id) return
+      const width = Math.abs(event.clientX - start.x)
+      const height = Math.abs(event.clientY - start.y)
+      if (!box && width + height < 6) return
+      const left = Math.min(start.x, event.clientX)
+      const top = Math.min(start.y, event.clientY)
+      setBox({ left, top, width, height })
+      const ids = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-home-board]')].filter(tile => {
+        const bounds = tile.getBoundingClientRect()
+        return bounds.right > left && bounds.left < left + width && bounds.bottom > top && bounds.top < top + height
+      }).map(tile => tile.dataset.homeBoard!)
+      setSelected([...new Set([...start.initial, ...ids])])
+    }}
+    onLostPointerCapture={event => {
+      if (event.pointerId !== drag.current?.id) return
+      drag.current = undefined
+      setBox(undefined)
+    }}
+    onKeyDown={event => {
+      if (event.key === 'Escape') setSelected([])
+    }}>
     <div className="home-content">
       <header><h1>Главная</h1><button className="button primary" onClick={create}><Plus size={17} /> Новая доска</button></header>
       <section aria-labelledby="recent-heading">
         <h2 id="recent-heading">Недавние доски</h2>
         {recent.length ? <div className="home-grid">{recent.map(item =>
-          <button key={item.id} onClick={() => navigate(item.id)} className="recent-tile">
+          <button key={item.id} data-home-board={item.id} aria-pressed={selected.includes(item.id)} className="recent-tile"
+            onClick={event => {
+              if (event.ctrlKey || event.metaKey || event.shiftKey) {
+                setSelected(current => current.includes(item.id) ? current.filter(id => id !== item.id) : [...current, item.id])
+              } else if (event.detail === 0) navigate(item.id)
+              else setSelected([item.id])
+            }}
+            onDoubleClick={event => {
+              if (!event.ctrlKey && !event.metaKey && !event.shiftKey) navigate(item.id)
+            }}
+            onContextMenu={event => {
+              event.preventDefault()
+              const tile = event.currentTarget
+              const bounds = tile.getBoundingClientRect()
+              const keyboard = !event.clientX && !event.clientY
+              openContext(keyboard ? bounds.left : event.clientX, keyboard ? bounds.bottom : event.clientY, tile, item.id)
+            }}>
             <BoardPreview board={item} />
             <span className="recent-summary">{item.favorite ? <Star size={17} fill='currentColor' /> : <FolderKanban size={17} strokeWidth={1.65} />}<span>{item.name}</span><ChevronRight size={15} /></span>
           </button>
         )}</div> : <p className="home-empty">Здесь появятся ваши доски.</p>}
       </section>
     </div>
+    {box && <div className="selection-box" style={box} />}
+    <ObjectMenu position={context} close={focus => {
+      setContext(undefined)
+      if (focus) contextTrigger.current?.focus({ preventScroll: true })
+    }} actions={targets.length ? [
+      ...(targets.length === 1 ? [{ title: 'Открыть', icon: <FolderKanban size={16} />, action: () => navigate(targets[0].id) }] : []),
+      ...boardActions(targets),
+    ] : [{ title: 'Создать доску', icon: <Plus size={16} />, action: create }]} />
   </div>
 }
 
@@ -585,7 +687,7 @@ function BoardForm({ value, templates, onClose, onSubmit, reference }: {
   return <dialog ref={dialog} className="dialog" onCancel={event => { event.preventDefault(); onClose() }}>
     <form onSubmit={event => { event.preventDefault(); if (value.type === 'delete' || name.trim()) onSubmit(name.trim(), template) }}>
       <div className="dialog-heading"><FolderKanban size={19} /><h2>{title}</h2><button type="button" className="icon-button" onClick={onClose} aria-label="Закрыть"><X size={17} /></button></div>
-      {value.type === 'delete' ? <p className="muted">Доска «{value.board.name}» будет удалена из текущего пространства. Вложенные доски сохранятся в списке досок. {reference && 'Связанные материалы и медиа сцен будут потеряны; проект, сценарий и задачи сохранятся.'}</p>
+      {value.type === 'delete' ? <p className="muted">{value.boards.length === 1 ? `Доска «${value.boards[0].name}» будет удалена из текущего пространства.` : `Выбранные доски (${value.boards.length}) будут удалены из текущего пространства.`} Вложенные доски сохранятся в списке досок. {reference && 'Связанные материалы и медиа сцен будут потеряны; проект, сценарий и задачи сохранятся.'}</p>
         : <label className="field">Название<input autoFocus required maxLength={80} value={name} placeholder="Название доски" onChange={event => setName(event.target.value)} /></label>}
       {value.type === 'create' && <div className="field">Шаблон
         <GlassSelect label="Шаблон доски" value={template} options={[{ value: 'blank', label: 'Пустая доска' }, ...templates.map(item => ({ value: item.id, label: item.name }))]}

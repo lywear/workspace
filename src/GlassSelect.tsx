@@ -5,8 +5,8 @@ import { useVerticalMorph } from './verticalMorph'
 
 export type SelectOption<T> = { value: T; label: string }
 
-export function GlassSelect<T extends string>({ label, value, options, change, disabled, compactIcon }: {
-  label: string; value: T; options: readonly SelectOption<T>[]; change: (value: T) => void; disabled?: boolean; compactIcon?: ReactNode
+export function GlassSelect<T extends string>({ label, value, options, change, disabled, compactIcon, compactLabel }: {
+  label: string; value: T; options: readonly SelectOption<T>[]; change: (value: T) => void; disabled?: boolean; compactIcon?: ReactNode; compactLabel?: string
 }) {
   const anchor = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
@@ -113,6 +113,7 @@ export function GlassSelect<T extends string>({ label, value, options, change, d
       onClick={() => setOpen(!open)}>
       {compactIcon && <i className="glass-compact-icon" aria-hidden="true">{compactIcon}</i>}<span>{options.find(option => option.value === value)?.label}</span><ChevronDown size={14} aria-hidden="true" />
     </button>
+    {compactLabel && <span className="glass-compact-label" aria-hidden="true">{compactLabel}</span>}
     <div id={id} ref={menu} popover="manual" className="glass-list spring-surface" role="listbox" aria-label={label} aria-hidden={!open} inert={!open} data-overlay>
       <div className="menu-highlight" data-morph-marker aria-hidden="true" hidden />
       {options.map(option => <button type="button" role="option" className="glass-option" key={option.value} tabIndex={-1}
