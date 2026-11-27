@@ -23,7 +23,7 @@ export function migrateSpaces(workspace: Workspace & { cameras: Map<string, Came
   const active = workspace.active === 'inbox' ? legacyInboxId : workspace.active
   return {
     ...workspace, boards, cameras,
-    active: active === 'library' || (active === legacyInboxId && (!inbox || removeInbox)) || boards.some(board => board.id === active && board.trash) ? 'home' : active,
+    active: active === 'study' || active === 'library' || (active === legacyInboxId && (!inbox || removeInbox)) || boards.some(board => board.id === active && board.trash) ? 'home' : active,
   }
 }
 

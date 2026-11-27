@@ -1,3 +1,4 @@
+import { remapWidget } from './widgets'
 import type { Board, Card, Connection } from './model'
 import { uid } from './model'
 import { bounds } from './geometry'
@@ -19,7 +20,7 @@ export function prepareTransfer(origin: Board, target: Board, cards: Card[], mod
   const occupiedEdges = new Set(target.connections.map(edge => edge.id))
   const ids = new Map(cards.map(card => [card.id, mode === 'copy' || occupiedCards.has(card.id) ? uid() : card.id]))
   const placed = cards.map(card => ({
-    ...card, id: ids.get(card.id)!, x: card.x + dx, y: card.y + dy, parentId: undefined, order: undefined,
+    ...card, widget: remapWidget(card.widget, ids, false), id: ids.get(card.id)!, x: card.x + dx, y: card.y + dy, parentId: undefined, order: undefined,
     ...(mode === 'copy' ? { locked: false, linkedNoteId: undefined, tasks: card.tasks?.map(task => ({ ...task, id: uid() })) } : {}),
   }))
   const connections = origin.connections.filter(edge => ids.has(edge.from) && ids.has(edge.to)).map(edge => ({

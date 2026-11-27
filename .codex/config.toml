@@ -1,0 +1,18 @@
+model = "gpt-6.1-sol"
+model_reasoning_effort = "medium"
+
+[agents]
+max_threads = 3
+max_depth = 1
+
+[agents.ui-worker]
+description = "Isolated UI, CSS and layout; exclusive file ownership required."
+config_file = "agents/ui-worker.toml"
+
+[agents.widget-worker]
+description = "Bounded widget components and interactions; use established contracts."
+config_file = "agents/widget-worker.toml"
+
+[agents.utility-worker]
+description = "Localization, pure helpers and focused tests."
+config_file = "agents/utility-worker.toml"

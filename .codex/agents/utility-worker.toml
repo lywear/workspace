@@ -1,0 +1,3 @@
+model = "gpt-6-luna"
+model_reasoning_effort = "low"
+developer_instructions = "Complete narrow helper, localization or test tasks in assigned files only. Do not spawn agents or run full builds."

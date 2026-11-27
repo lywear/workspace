@@ -1,4 +1,11 @@
 export const ru = {
+  widgetProgress: "Прогресс",
+  widgetFocus: "Фокус",
+  widgetPlanner: "Планировщик",
+  widgetAnalytics: "Аналитика",
+  widgetHabits: "Привычки",
+  widgetKanban: "Канбан",
+
   aBoardFileIsMissingFromTheArchive: "Файл, указанный на доске, отсутствует в архиве",
   aboutTheProject: "О проекте",
   aboveTheDock: "Над доком",

@@ -1,4 +1,11 @@
-import type { MessageKey } from '../language'
+import type {
+  widgetProgress: "Progress",
+  widgetFocus: "Focus",
+  widgetPlanner: "Planner",
+  widgetAnalytics: "Analytics",
+  widgetHabits: "Habits",
+  widgetKanban: "Kanban",
+ MessageKey } from '../language'
 
 export const en: Record<MessageKey, string> = {
   aBoardFileIsMissingFromTheArchive: "A board file is missing from the archive",
