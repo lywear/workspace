@@ -1,3 +1,9 @@
 # Workspace 0.7.0
 
-Implementation and validation in progress. Previous releases: [archive](docs/releases.md).
+- Added typed Progress, Focus, Planner, Analytics, Habits and Kanban widgets with direct canvas interaction, contextual settings and RU/EN labels. Progress binds to checklists; Analytics binds to table columns. Focus uses a shared timestamp clock and persistent sessions; recurring Planner tasks store completion per occurrence.
+- Added an independent glass Toolbox with click/drag creation, hover expansion, pinning and shared Morph/spring motion. Moved the 58 px settings rail to the centered right edge with inward menus and legacy preference migration. Removed Study navigation without deleting data; Content Studio remains available.
+- Integrated widgets with history, resizing, grouping, containers, duplication, clipboard, templates, board Trash and archives. Copies and imports remap bindings and object references; missing sources remain safe. Archive versions 1 and 2 remain supported. Archive validation loads separately from canvas.
+- Condensed project guidance, archived earlier releases, and added reusable Codex profiles with at most two workers. Version is 0.7.0. No runtime dependency was added.
+- Passed focused data/date/timing tests, production build, path casing and diff checks. Chromium 156 verified all widget interactions, bindings, history, persistence, copies, templates, Trash, ZIP round-trips, both themes, accent changes, RU/EN, normal/reduced motion and panel geometry. Existing media/Studio/archive smoke scenarios passed with a mocked provider.
+- Compared main and 0.7.0 on 180 cards / 179 connections at 1440 × 900: p95 frame intervals were 16.7–16.8 ms for both over three measured runs after warm-up. This is a headless desktop measurement, not a real-device guarantee.
+- Actual third-party playback, real-device GPU behavior and exhaustive keyboard/screen-reader coverage remain unverified. Monthly recurrence skips months without the original day. Build retains large-chunk and upstream Zod annotation warnings. Details and reproduction: [validation](docs/validation.md). Earlier releases: [archive](docs/releases.md).

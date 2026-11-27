@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { isWidgetKind, widgetSchema } from './widgets'
+import { isWidgetKind } from './widgets'
+import { widgetSchema } from './widgetSchema'
 import { kinds, type Kind } from './model'
 import { accents, themes } from './preferences'
 import { languages } from './language'

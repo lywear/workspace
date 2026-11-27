@@ -7,3 +7,5 @@ Primary owns shared contracts, persistence, migrations, complex logic and integr
 Implement and commit stages: architecture, shell/Toolbox, widgets, integration. Verify affected direct interactions, RU/EN, themes, accents, reduced motion, persistence, undo/redo, copies, containers, templates, Trash and archives in Chromium. Run one focused performance comparison against main, production build and check:paths. Repeat successful checks only after relevant changes. Use focused reusable regression scripts for data integrity.
 
 Document actual results and remaining gaps in PROGRESS.md. Open a PR targeting main; do not merge or publish without instruction. Keep secrets out of Git. Do not trade data integrity, correctness or security for lower cost.
+
+Validation commands and the latest measured limits are in [validation.md](validation.md). Keep Vite dependency caches separate for parallel baseline/current servers that share node_modules; run frame measurements without other browser tests.

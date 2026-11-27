@@ -1,3 +1,4 @@
+import { isWidgetKind } from './widgets'
 import { t } from './language'
 import { Suspense, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { ImagePlus, Plus, Type, X } from 'lucide-react'
@@ -170,7 +171,7 @@ export function InlineCardEditor({ card, edit }: {
         }}><X size={14} /></button>
       </div>)}
       <button type="button" className="inline-task-add" onClick={() => addTask((draft.tasks?.length ?? 0) - 1)}><Plus size={14} /> {t('addItem')}</button>
-    </div> : !isContainer(card) && !['board', 'palette', 'note', 'table'].includes(card.kind) && <textarea data-editor-field="body" aria-label={card.kind === 'sticky' ? t('text') : t('description')}
+    </div> : !isWidgetKind(card.kind) && !isContainer(card) && !['board', 'palette', 'note', 'table'].includes(card.kind) && <textarea data-editor-field="body" aria-label={card.kind === 'sticky' ? t('text') : t('description')}
       rows={1} placeholder={card.kind === 'sticky' ? t('writeSomething') : t('description')}
       value={draft.body} onChange={event => setDraft(current => ({ ...current, body: event.target.value }))} />}
   </div>

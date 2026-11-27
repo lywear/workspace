@@ -215,7 +215,7 @@ export function mergeBackup(current: Workspace, saved: WorkspaceSnapshot) {
       releasedBoardIds: board.releasedBoardIds?.flatMap(id => boardIds.has(id) ? [boardIds.get(id)!] : []),
       cards: board.cards.map(card => ({
         ...card, id: cardIds.get(card.id)!, parentId: card.parentId ? cardIds.get(card.parentId) : undefined,
-        widget: remapWidget(card.widget, cardIds, false),
+        widget: remapWidget(card.widget, cardIds),
         boardId: card.boardId ? boardIds.get(card.boardId) : undefined,
         linkedNoteId: card.linkedNoteId ? noteIds.get(card.linkedNoteId) : undefined,
       })),
