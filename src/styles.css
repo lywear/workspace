@@ -846,3 +846,14 @@ main { min-width: 0; display: flex; flex-direction: column; height: 100%; }
 .studio-script .tiptap { min-height: 120px; }
 .studio-scene { padding: 16px; margin: 8px 0; border: 1px solid #ffffff24; border-radius: 12px; background: #ffffff06; }
 .studio-scene-image, .studio-scene .video-player { width: min(100%, 520px); height: 240px; border-radius: 8px; background: #151515; }
+.studio-card-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(170px,1fr)); gap: 12px; min-height: 80px; }
+.studio-card { display: flex; flex-direction: column; padding: 0; overflow: hidden; text-align: left; border: 1px solid #ffffff22; border-radius: 12px; background: #242424; color: inherit; }
+.studio-card:hover { border-color: #ffffff75; }
+.studio-card[aria-pressed="true"] { outline: 2px solid #ddd; outline-offset: 1px; }
+.studio-card-cover { aspect-ratio: 1.6; width: 100%; display: grid; place-items: center; overflow: hidden; background: #303030; color: #aaa; }
+.studio-card-cover img { width: 100%; height: 100%; object-fit: cover; }
+.studio-card-body { display: grid; gap: 6px; width: 100%; padding: 11px; }
+.studio-card-body strong { overflow-wrap: anywhere; }
+.studio-card-body span, .studio-card-body small { color: #bcbcbc; font-size: 12px; }
+.studio-card-body progress { width: 100%; height: 5px; accent-color: #ddd; }
+.studio-selection-box { position: fixed; z-index: 9; border: 1px solid #ddd; background: #ffffff1c; pointer-events: none; }

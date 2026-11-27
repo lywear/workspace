@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useRef, useState, type ReactNode, type FormEvent } from 'react'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, FileUp, FolderKanban, Link2, Plus, Redo2, Undo2, X } from 'lucide-react'
 import { GlassSelect } from './GlassSelect'
+import { ObjectMenu } from './ObjectMenu'
 import { useVerticalMorph } from './verticalMorph'
 import { WorkspaceDialog } from './ProductivityDialogs'
 import { RichEditor } from './DocumentEditor'
@@ -33,6 +34,10 @@ function MaterialImage({card}:{card:Card}) {
 
 export default function Studio({data,boards,active,go,openMaterial,commit,undo,redo,canUndo,canRedo}:Props) {
   const [view,setView]=useState<'projects'|'ideas'|'kanban'|'calendar'>('projects')
+  const [selected,setSelected]=useState<string[]>([])
+  const [context,setContext]=useState<{id:string;x:number;y:number;status?:boolean}>()
+  const [box,setBox]=useState<{x:number;y:number;endX:number;endY:number}>()
+  const boxStart=useRef<{x:number;y:number}|null>(null)
   const [query,setQuery]=useState('')
   const [quickIdea,setQuickIdea]=useState('')
   const [platform,setPlatform]=useState<Platform|'all'>('all')
@@ -76,11 +81,28 @@ export default function Studio({data,boards,active,go,openMaterial,commit,undo,r
     scenes.splice(at,0,...scenes.splice(from,1))
     updateProject(project.id,{scenes})
   }
+  const picked=context&&(data.projects.find(p=>p.id===context.id)||data.ideas.find(i=>i.id===context.id))
+  const contextProject=picked&&data.projects.find(p=>p.id===picked.id)
+  function duplicate(source:Brief) {
+    const original=boards.get(source.boardId), boardId=uid()
+    const board:Board=original?{...original,id:boardId,name:original.name+' · копия',updated:Date.now()}:{id:boardId,name:source.title+' · Референсы',color:'#888888',updated:Date.now(),cards:[],connections:[]}
+    const id=uid(), title=source.title+' · копия'
+    const project=data.projects.find(p=>p.id===source.id)
+    if(project)commit({...data,projects:[...data.projects,{...project,id,title,boardId,scenes:project.scenes.map(s=>({...s,id:uid()})),tasks:project.tasks.map(t=>({...t,id:uid()}))}]},board)
+    else commit({...data,ideas:[...data.ideas,{...source,id,title,boardId}]},board)
+  }
   const dayKey=(d:number)=>[month.getFullYear(),String(month.getMonth()+1).padStart(2,'0'),String(d).padStart(2,'0')].join('-')
   const today=new Date()
   const todayKey=[today.getFullYear(),String(today.getMonth()+1).padStart(2,'0'),String(today.getDate()).padStart(2,'0')].join('-')
   const upcoming=projects.filter(p=>p.date>=todayKey&&p.status!=='published').sort((a,b)=>a.date.localeCompare(b.date))
-  return <div className="studio" onKeyDown={e=>{
+  function card(entry:Brief) {
+    const p=data.projects.find(project=>project.id===entry.id)
+    const cover=boards.get(entry.boardId)?.cards.find(c=>c.kind==='image'&&c.image)
+    return <StudioCard key={entry.id} entry={entry} project={p} cover={cover} selected={selected.includes(entry.id)}
+      choose={multi=>setSelected(old=>multi?(old.includes(entry.id)?old.filter(id=>id!==entry.id):[...old,entry.id]):[entry.id])}
+      open={()=>p?select(p):setIdea(entry.id)} context={(x,y)=>{if(!selected.includes(entry.id))setSelected([entry.id]);setContext({id:entry.id,x,y})}}/>
+  }
+  return <div className="studio" onPointerDown={e=>{if(e.button!==0 || !(e.target as HTMLElement).matches('.studio-card-grid'))return;boxStart.current={x:e.clientX,y:e.clientY};e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(boxStart.current)setBox({...boxStart.current,endX:e.clientX,endY:e.clientY})}} onPointerUp={e=>{if(!boxStart.current)return;const start=boxStart.current;boxStart.current=null;if(Math.abs(start.x-e.clientX)+Math.abs(start.y-e.clientY)>8){const left=Math.min(start.x,e.clientX),right=Math.max(start.x,e.clientX),top=Math.min(start.y,e.clientY),bottom=Math.max(start.y,e.clientY);setSelected([...e.currentTarget.querySelectorAll<HTMLElement>('[data-studio-card]')].filter(el=>{const r=el.getBoundingClientRect();return r.right>=left&&r.left<=right&&r.bottom>=top&&r.top<=bottom}).map(el=>el.dataset.studioCard!))}setBox(undefined)}} onKeyDown={e=>{
     if((e.ctrlKey||e.metaKey)&&e.code==='KeyZ'&&!(e.target as Element).closest('input,textarea,[contenteditable],dialog,[role=listbox]')) {
       e.preventDefault();if(e.shiftKey)redo();else undo()
     }
@@ -105,9 +127,9 @@ export default function Studio({data,boards,active,go,openMaterial,commit,undo,r
         <input aria-label="Быстрая идея" placeholder="Записать идею…" value={quickIdea} onChange={e=>setQuickIdea(e.target.value)}/><button className="button" type="submit"><Plus size={16}/> Добавить идею</button>
       </form>}
       {view==='projects'&&<div className="studio-overview"><section><h2>Активные проекты</h2>
-        {projects.filter(p=>p.status!=='published').map(p=><ProjectRow key={p.id} project={p} open={()=>select(p)}/>)}
+        <div className="studio-card-grid">{projects.filter(p=>p.status!=='published').map(p=>card(p))}</div>
         {!projects.some(p=>p.status!=='published')&&<p className="studio-empty">Активных проектов нет.</p>}
-        {projects.some(p=>p.status==='published')&&<><h2>Опубликованные</h2>{projects.filter(p=>p.status==='published').map(p=><ProjectRow key={p.id} project={p} open={()=>select(p)}/>)}</>}
+        {projects.some(p=>p.status==='published')&&<><h2>Опубликованные</h2><div className="studio-card-grid">{projects.filter(p=>p.status==='published').map(p=>card(p))}</div></>}
       </section><section><h2>Ближайшие публикации</h2>
         {upcoming.slice(0,6).map(p=><ProjectRow key={p.id} project={p} open={()=>select(p)}/>)}
         {!upcoming.length&&<p className="studio-empty">Публикации ещё не запланированы.</p>}
@@ -115,8 +137,7 @@ export default function Studio({data,boards,active,go,openMaterial,commit,undo,r
         {(() => { const recent=projects.map(p=>boards.get(p.boardId)).filter((b): b is Board=>Boolean(b)).sort((a,b)=>b.updated-a.updated).flatMap(b=>[...b.cards].reverse().map(card=>({b,card}))).slice(0,6)
           return recent.length?recent.map(({b,card})=><button className="studio-row" key={b.id+card.id} onClick={()=>openMaterial(b.id,card.id)}><strong>{materialName(card)}</strong><span>{b.name}</span></button>):<p className="studio-empty">Материалы проекта появятся здесь.</p> })()}
       </section></div>}
-      {view==='ideas'&&<section className="studio-list">{data.ideas.filter(match).map(i=><button className="studio-row" key={i.id} onClick={()=>setIdea(i.id)}>
-        <strong>{i.title}</strong><span>{labelOf(platforms,i.platform)} {i.category&&'· '+i.category} {i.tags&&'· '+i.tags}</span></button>)}
+      {view==='ideas'&&<section className="studio-card-grid">{data.ideas.filter(match).map(i=>card(i))}
         {!data.ideas.some(match)&&<p className="studio-empty">Нет идей по выбранным условиям.</p>}</section>}
       {view==='kanban'&&<div className="studio-kanban">{statuses.map(column=><section key={column.value} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();changeStatus(e.dataTransfer.getData('text/plain'),column.value)}}>
         <h2>{column.label}</h2>{projects.filter(p=>p.status===column.value).map(p=><ProjectRow key={p.id} project={p} open={()=>select(p)} draggable/>)}
@@ -173,6 +194,14 @@ export default function Studio({data,boards,active,go,openMaterial,commit,undo,r
         {project.tasks.map(task=><div className="studio-task" key={task.id}><label><input type="checkbox" checked={task.done} onChange={()=>updateProject(project.id,{tasks:project.tasks.map(t=>t.id===task.id?{...t,done:!t.done}:t)})}/>{task.text}</label>
           <button className="icon-button" aria-label={'Удалить задачу '+task.text} onClick={()=>updateProject(project.id,{tasks:project.tasks.filter(t=>t.id!==task.id)})}><X size={15}/></button></div>)}</section>}
     </>}
+    {box&&<div className="studio-selection-box" style={{left:Math.min(box.x,box.endX),top:Math.min(box.y,box.endY),width:Math.abs(box.endX-box.x),height:Math.abs(box.endY-box.y)}}/>}
+    <ObjectMenu position={context} close={()=>setContext(undefined)} actions={!picked?[]:context?.status&&contextProject?statuses.map(option=>({title:option.label,action:()=>commit({...data,projects:data.projects.map(p=>selected.includes(p.id)?{...p,status:option.value}:p)})})):[
+      {title:'Открыть',action:()=>contextProject?select(contextProject):setIdea(picked.id)},
+      {title:'Переименовать',action:()=>{const title=window.prompt('Название',picked.title)?.trim();if(title)commit({...data,projects:data.projects.map(p=>p.id===picked.id?{...p,title}:p),ideas:data.ideas.map(i=>i.id===picked.id?{...i,title}:i)})}},
+      {title:'Дублировать',action:()=>duplicate(picked)},
+      ...(contextProject?[{title:'Изменить статус',action:()=>setContext({...context!,status:true})}]:[]),
+      {title:'Удалить',danger:true,action:()=>{if(window.confirm('Удалить выбранные проекты и идеи? Доски материалов сохранятся.')){commit({...data,projects:data.projects.filter(p=>!selected.includes(p.id)),ideas:data.ideas.filter(i=>!selected.includes(i.id))});setSelected([])}}},
+    ]}/>
     {create&&<CreateDialog kind={create} close={()=>setCreate(undefined)} create={(title,platform,format)=>{
       const {board,brief}=newBrief(title,platform)
       if(create==='idea'){commit({...data,ideas:[...data.ideas,brief]},board);setIdea(brief.id)}
@@ -181,6 +210,15 @@ export default function Studio({data,boards,active,go,openMaterial,commit,undo,r
     }}/>}
 
   </div>
+}
+
+function StudioCard({entry,project,cover,selected,choose,open,context}:{entry:Brief;project?:Project;cover?:Card;selected:boolean;choose:(multi:boolean)=>void;open:()=>void;context:(x:number,y:number)=>void}) {
+ const src=useImage(cover?.image)
+ const done=project?.tasks.filter(t=>t.done).length??0, total=project?.tasks.length??0
+ return <button type="button" data-studio-card={entry.id} className="studio-card" aria-pressed={selected} onClick={e=>{if(e.ctrlKey||e.metaKey||e.shiftKey)choose(true);else if(e.detail===0)open();else choose(false)}} onDoubleClick={open} onContextMenu={e=>{e.preventDefault();context(e.clientX,e.clientY)}}>
+  <div className="studio-card-cover">{src&&cover?<CardImage className="studio-cover-image" source={src} alt="" view={cover.imageView} annotations={cover.imageAnnotations}/>:<FolderKanban size={28}/>}</div>
+  <div className="studio-card-body"><strong>{entry.title}</strong><span>{project?labelOf(statuses,project.status):'Идея'}</span>{project&&<><progress value={done} max={total||1}/><small>Задачи: {done} / {total}</small></>}</div>
+ </button>
 }
 
 function StudioTabs({label,active,children}:{label:string;active:string;children:ReactNode}) {
