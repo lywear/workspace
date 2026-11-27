@@ -28,7 +28,9 @@ Chromium confirmed preview versus pan, the rail and popup position, keyboard and
 - Projects reuse the rich-text editor for three script sections. Storyboard scenes can be reordered by drag or keyboard-accessible buttons, and reuse images and video from a linked reference board. Ideas preserve their materials when promoted to projects.
 - Studio has content undo/redo. Global search opens matching projects, and archives restore projects with remapped reference boards and their original media. Existing workspace records without studio data load with an empty studio.
 
-Chromium passed idea conversion, script editing, scene media and ordering, tasks, Kanban, calendar, global search, reference boards, reload, and archive recovery. The package and lockfile are set to 0.6.0. The Firefox smoke check runs in Linux CI because the local Firefox process could not start in the sandboxed graphics environment.
+Chromium passed idea conversion, script editing, scene media and ordering, tasks, Kanban, calendar, global search, reference boards, reload, and archive recovery. The package and lockfile are set to 0.6.0. The local Firefox process could not start in the sandboxed graphics environment, and the CI browser installation failed before the test ran. The Firefox smoke scenario remains available in the manual workflow and in `scripts/firefox-smoke.mjs`.
+
+The final local Chromium benchmark used 600 cards and 599 connections. It recorded 9 of 240 frame intervals over 25 ms in 0.6 versus 68 in 0.5. This is one scripted measurement.
 
 # Workspace 0.5
 
