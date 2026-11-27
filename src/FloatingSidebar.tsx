@@ -85,6 +85,9 @@ export function FloatingSidebar({ active, menuOpen, children }: {
         {pinned ? <PinOff size={15} /> : <Pin size={15} />}
       </button>
     </header>
-    <div id="workspace-navigation" className="sidebar-inner">{children}</div>
+    <div id="workspace-navigation" className="sidebar-inner">
+      <div className="nav-highlight" data-morph-marker aria-hidden="true" />
+      {children}
+    </div>
   </aside>
 }

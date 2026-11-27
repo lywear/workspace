@@ -7,8 +7,9 @@ import type { SharedNotes } from './sharedNotes'
 import { emptyStudio, type StudioData } from './studio'
 import { migrateSpaces, type Workspace } from './storage'
 import type { DockEdge } from './ToolSettingsDock'
+import type { Appearance } from './preferences'
 
-type Preferences = { dock: DockEdge; snap: boolean }
+type Preferences = { dock: DockEdge; snap: boolean; appearance?: Appearance }
 export type WorkspaceSnapshot = { workspace: Workspace; cameras: Map<string, Camera>; preferences: Preferences }
 const manifestPath = 'workspace.json'
 const maxArchiveBytes = 512 * 1024 * 1024
@@ -74,7 +75,7 @@ export async function makeBackup(snapshot: WorkspaceSnapshot) {
   }
   await Promise.all(pending)
   const manifest = {
-    format: 'workspace-backup', version: 1, workspace, media: entries,
+    format: 'workspace-backup', version: 2, workspace, media: entries,
     cameras: [...snapshot.cameras], preferences: snapshot.preferences,
   }
   contents[manifestPath] = strToU8(JSON.stringify(manifest))
@@ -167,6 +168,13 @@ export async function readBackup(file: File): Promise<WorkspaceSnapshot> {
   const templates = workspace.templates?.map(item => ({ ...item, board: decodeBoard(item.board), branches: item.branches.map(decodeBoard) }))
   const sharedNotes = workspace.sharedNotes as Workspace['sharedNotes']
   verifyBoards(boards, sharedNotes ?? {})
+  const byId = new Map(boards.map(board => [board.id, board]))
+  for (const board of boards) {
+    if (!board.trash) continue
+    const root = byId.get(board.trash.root)
+    if (!root?.trash || root.trash.root !== root.id || root.trash.deletedAt !== board.trash.deletedAt)
+      throw new Error('Некорректная группа досок в корзине')
+  }
   const studio=workspace.studio as StudioData|undefined
   const briefs=[...studio?.ideas??[],...studio?.projects??[]]
   if(new Set(briefs.map(item=>item.id)).size!==briefs.length||briefs.some(item=>item.boardId && !boards.some(board=>board.id===item.boardId)))
@@ -197,6 +205,7 @@ export function mergeBackup(current: Workspace, saved: WorkspaceSnapshot) {
   const templateIds = remap((current.templates ?? []).map(item => item.id), (saved.workspace.templates ?? []).map(item => item.id))
   const boards = saved.workspace.boards.map(board => ({
     ...board, id: boardIds.get(board.id)!,
+    trash: board.trash && { ...board.trash, root: boardIds.get(board.trash.root)! },
     releasedBoardIds: board.releasedBoardIds?.flatMap(id => boardIds.has(id) ? [boardIds.get(id)!] : []),
     cards: board.cards.map(card => ({
       ...card, boardId: card.boardId ? boardIds.get(card.boardId) : undefined,

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { kinds, type Kind } from './model'
+import { accents, themes } from './preferences'
 
 const text = z.string()
 const id = text.min(1).max(200)
@@ -45,6 +46,7 @@ const board = z.object({
   id, name: text, color: text, updated: z.number(), nested: z.boolean().optional(), nestedModified: z.boolean().optional(), favorite: z.boolean().optional(), formerInbox: z.boolean().optional(),
   cards: z.array(card), connections: z.array(z.object({ id, from: id, to: id, fromSide: side.optional(), toSide: side.optional() })),
   releasedBoardIds: z.array(id).optional(), camera: camera.optional(),
+  trash: z.object({ root: id, deletedAt: z.number().int().min(0).max(8_640_000_000_000_000) }).optional(),
 })
 const template = z.object({ id, name: text, board, branches: z.array(board) })
 
@@ -57,10 +59,10 @@ const studioSchema = z.object({ideas:z.array(brief),projects:z.array(brief.exten
 }))})
 export const backupManifest = z.object({
   format: z.literal('workspace-backup'),
-  version: z.literal(1),
+  version: z.union([z.literal(1), z.literal(2)]),
   workspace: z.object({ active: id, boards: z.array(board), templates: z.array(template).optional(), sharedNotes: z.record(id, note).optional(), studio:studioSchema.optional() }),
   media: z.array(z.object({ path: text.regex(/^media\/\d+$/), size: z.number().int().nonnegative(), type: text,
     sha256: text.regex(/^[a-f\d]{64}$/), name: text.optional(), modified: z.number().optional() })),
   cameras: z.array(z.tuple([id, camera])),
-  preferences: z.object({ dock: z.enum(['bottom', 'top', 'left']), snap: z.boolean() }),
+  preferences: z.object({ dock: z.enum(['bottom', 'top', 'left']), snap: z.boolean(), appearance: z.object({ theme: z.enum(themes), accent: z.enum(accents) }).optional() }),
 })

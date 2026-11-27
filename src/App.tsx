@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Boxes, Check, ChevronRight, CircleCheck, CircleAlert, Clapperboard, Download, Ellipsis, FolderKanban, GraduationCap, House, Keyboard, Layers3, LoaderCircle, Pencil, Plus, Search, Settings2, Star, Trash2, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Boxes, Check, ChevronRight, CircleCheck, CircleAlert, Clapperboard, Download, Ellipsis, FolderKanban, GraduationCap, House, Keyboard, Layers3, LoaderCircle, Pencil, Plus, Search, Settings2, Star, RotateCcw, Trash2, X } from 'lucide-react'
 import Canvas from './Canvas'
 import { ObjectMenu, type ObjectAction } from './ObjectMenu'
 import { BoardPreview } from './BoardPreview'
@@ -20,6 +20,8 @@ import { applyTransfer, prepareTransfer, transferableCards, type TransferMode, t
 import { emptyStudio, type StudioData } from './studio'
 import type { EmbedMetadata } from './embeds'
 import type { WorkspaceSnapshot } from './workspaceBackup'
+import { clearStudioBoardReferences, moveToTrash, retainTrashedTiles, trashBoardIds, withoutBoardReferences } from './boardTrash'
+import { readLanguage, translate } from './language'
 
 const Studio = lazy(() => import('./StudioView'))
 const DataSettings = lazy(() => import('./DataSettings'))
@@ -34,12 +36,20 @@ type SourcePatch = { id: string; expected: NoteContent; restore: NoteContent }
 type StudioFrame = { data:StudioData; patch?:TransferPatch }
 type HistoryFrame = { board: Board; source?: SourcePatch; transfer?: TransferPatch }
 type History = { past: HistoryFrame[]; future: HistoryFrame[] }
-type BoardDialog = { type: 'create' } | { type: 'rename' | 'template'; board: Board } | { type: 'delete'; boards: Board[] }
+type BoardDialog = { type: 'create' } | { type: 'rename' | 'template'; board: Board }
 
 export default function App() {
   const [studio, setStudio] = useState<StudioData>(emptyStudio)
   const studioHistory = useRef<{past:StudioFrame[];future:StudioFrame[]}>({past:[],future:[]})
-  const [boards, setBoards] = useState<Board[]>([])
+  const [allBoards, setBoards] = useState<Board[]>([])
+  const [trashUndo, setTrashUndo] = useState<string[]>([])
+  const [trashNotice, setTrashNotice] = useState(false)
+  const [trashConfirmation, setTrashConfirmation] = useState<{ ids: string[]; empty: boolean }>()
+  const trashTitle = translate('Корзина', 'Trash')
+  const trashRoots = useMemo(() => allBoards.filter(board => board.trash?.root === board.id), [allBoards])
+  const trashed = useMemo(() => new Set(allBoards.filter(board => board.trash).map(board => board.id)), [allBoards])
+  const boards = useMemo(() => allBoards.filter(board => !board.trash), [allBoards])
+  const savedParents = useMemo(() => boardParents(allBoards), [allBoards])
   const [templates, setTemplates] = useState<BoardTemplate[]>([])
   const [sharedNotes, setSharedNotes] = useState<SharedNotes>({})
   const noteStore = useRef(sharedNotes)
@@ -71,18 +81,22 @@ export default function App() {
   const histories = useRef(new Map<string, History>())
   const lastSaved = useRef(0)
   const rawById = useMemo(() => new Map(boards.map(item => [item.id, item])), [boards])
-  const viewBoards = useMemo(() => resolveNotes(boards, sharedNotes), [boards, sharedNotes])
+  const visibleBoards = useMemo(() => boards.map(board => withoutBoardReferences(board, trashed)), [boards, trashed])
+  const viewBoards = useMemo(() => resolveNotes(visibleBoards, sharedNotes), [visibleBoards, sharedNotes])
+  const trashPreviews = useMemo(() => resolveNotes(trashRoots, sharedNotes), [trashRoots, sharedNotes])
   const byId = useMemo(() => new Map(viewBoards.map(item => [item.id, item])), [viewBoards])
-  const parents = useMemo(() => boardParents(boards), [boards])
-  const roots = useMemo(() => rootBoards(boards, parents)
-    .sort((a, b) => Number(Boolean(b.favorite)) - Number(Boolean(a.favorite))), [boards, parents])
+  const parents = useMemo(() => boardParents(visibleBoards), [visibleBoards])
+  const roots = useMemo(() => rootBoards(visibleBoards.map(board => {
+    const parent = savedParents.get(board.id)
+    return parent?.trash ? { ...board, nested: false } : board
+  }), parents).sort((a, b) => Number(Boolean(b.favorite)) - Number(Boolean(a.favorite))), [visibleBoards, parents, savedParents])
   const board = byId.get(active)
   const menuBoard = byId.get(menuBoardId)
   const ancestors = board ? ancestorsOf(board.id, parents) : []
   const latestBoard = useRef(rawById.get(active))
   latestBoard.current = rawById.get(active)
   const history = histories.current.get(active)
-  const validRoute = (id: string) => rawById.has(id) || studio.projects.some(item => id==='studio:'+item.id) || sections.some(item => item.id === id)
+  const validRoute = (id: string) => id === 'trash' || rawById.has(id) || studio.projects.some(item => id==='studio:'+item.id) || sections.some(item => item.id === id)
   const previousRoute = route.entries.slice(0, Math.max(0, route.at)).map(validRoute).lastIndexOf(true)
   const nextRouteOffset = route.entries.slice(route.at + 1).findIndex(validRoute)
   const nextRoute = nextRouteOffset < 0 ? -1 : route.at + 1 + nextRouteOffset
@@ -112,13 +126,13 @@ export default function App() {
     const version = ++lastSaved.current
     setSaveState('saving')
     const removed = [...removedBoards.current]
-    saveWorkspace({ boards, active, sharedNotes, templates, studio }, removed).then(() => {
+    saveWorkspace({ boards: allBoards, active, sharedNotes, templates, studio }, removed).then(() => {
       for (const id of removed) removedBoards.current.delete(id)
       if (lastSaved.current === version) setSaveState('saved')
     }).catch(() => {
       if (lastSaved.current === version) setSaveState('error')
     })
-  }, [boards, active, loaded, retry, sharedNotes, templates, studio])
+  }, [allBoards, active, loaded, retry, sharedNotes, templates, studio])
 
   useEffect(() => {
     if (!boardMenu) {
@@ -157,6 +171,29 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey)
   }, [loaded, previousRoute, nextRoute, route])
 
+  useEffect(() => {
+    if (!trashNotice) return
+    const timer = window.setTimeout(() => setTrashNotice(false), 9000)
+    return () => window.clearTimeout(timer)
+  }, [trashNotice, trashUndo])
+
+  useEffect(() => {
+    if (!trashUndo.length) return
+    const undo = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.repeat || event.shiftKey || event.altKey ||
+        !(event.ctrlKey || event.metaKey) || event.code !== 'KeyZ' ||
+        document.querySelector('dialog[open], .glass-list:popover-open, .canvas.editing-card')) return
+      const target = event.target
+      if (target instanceof Element && target.closest('input, select, textarea, [contenteditable], .canvas')) return
+      if (studioOpen && target instanceof Element && target.closest('.studio')) return
+      if (board && history?.past.length && target === document.body) return
+      event.preventDefault()
+      restoreTrashed(trashUndo)
+    }
+    window.addEventListener('keydown', undo, true)
+    return () => window.removeEventListener('keydown', undo, true)
+  }, [trashUndo, studioOpen, board, history])
+
   function changeSnap(enabled: boolean) {
     setSnapObjects(enabled)
     writeSnap(enabled)
@@ -166,8 +203,8 @@ export default function App() {
     const viewports = new Map(cameras.current)
     if (board && readCurrentCamera.current) viewports.set(board.id, readCurrentCamera.current())
     return {
-      workspace: { boards, active, sharedNotes: noteStore.current, templates, studio }, cameras: viewports,
-      preferences: { dock: readDockEdge(), snap: snapObjects },
+      workspace: { boards: allBoards, active, sharedNotes: noteStore.current, templates, studio }, cameras: viewports,
+      preferences: { dock: readDockEdge(), snap: snapObjects, appearance },
     }
   }
 
@@ -186,6 +223,7 @@ export default function App() {
     if (updatePreferences) {
       writeDockEdge(backup.preferences.dock)
       changeSnap(backup.preferences.snap)
+      if (backup.preferences.appearance) setAppearance(backup.preferences.appearance)
     }
   }
 
@@ -197,7 +235,8 @@ export default function App() {
     stack.future=[]
     setStudio({...next})
     if(changedBoard) {
-      const updated={...changedBoard,cards:stripSharedContent(changedBoard.cards)}
+      const next = { ...changedBoard, cards: stripSharedContent(changedBoard.cards) }
+      const updated = existing ? retainTrashedTiles(next, existing, trashed) : next
       setBoards(current=>existing?current.map(item=>item.id===updated.id?updated:item):[...current,updated])
     }
   }
@@ -235,7 +274,7 @@ export default function App() {
       if (board) return
       id = [...roots].sort((a, b) => b.updated - a.updated)[0]?.id ?? 'sandbox'
     }
-    if (id === active) return
+    if (id === active || trashed.has(id)) return
     setRoute(current => {
       const entries = [...current.entries.slice(Math.max(0, current.at - 98), current.at + 1), id]
       return { entries, at: entries.length - 1 }
@@ -269,7 +308,9 @@ export default function App() {
 
   function apply(change: (current: Board) => Board, additions?: Board[], target = latestBoard.current, note?: NoteChange, transfer?: TransferPatch) {
     if (!target) return
-    const next = change(target)
+    const visible = withoutBoardReferences(target, trashed)
+    const changed = change(visible)
+    const next = changed === visible ? target : retainTrashedTiles(changed, target, trashed)
     const before = note && noteStore.current[note.id]
     const changedNote = note && !contentMatches(before, note.value) ? note : undefined
     if (next === target && !changedNote) return
@@ -302,7 +343,8 @@ export default function App() {
     const companion = counterpart && next.transfer ? applyTransfer(counterpart, next.transfer) : undefined
     target.push({ board: current, source: inverse,
       transfer: companion && next.transfer ? { ...next.transfer, remove: !next.transfer.remove } : undefined })
-    const saved = { ...current, cards: next.board.cards, connections: next.board.connections, releasedBoardIds: next.board.releasedBoardIds, updated: Date.now() }
+    const frame = withoutBoardReferences(next.board, trashed)
+    const saved = retainTrashedTiles({ ...current, cards: frame.cards, connections: frame.connections, releasedBoardIds: frame.releasedBoardIds, updated: Date.now() }, current, trashed)
     latestBoard.current = saved
     writeBoard(saved, current, companion ? [companion] : undefined)
   }
@@ -312,7 +354,7 @@ export default function App() {
     const target = rawById.get(destination)
     if (!source || !target || source.id === target.id) return
     const resolved = mode === 'copy' ? byId.get(source.id) ?? source : source
-    const cards = transferableCards(resolved, ids)
+    const cards = transferableCards(withoutBoardReferences(resolved, trashed), ids)
     if (!cards.length) return
     const camera = cameras.current.get(destination) ?? target.camera
     const point = camera ? {
@@ -393,37 +435,71 @@ export default function App() {
         ...current, cards: current.cards.map(card => card.boardId === id ? { ...card, title: name } : card),
       }), undefined, parent)
       else setBoards(current => current.map(item => item.id === id ? { ...item, name, updated: Date.now() } : item))
-    } else if (dialog?.type === 'delete') {
-      const ids = new Set(dialog.boards.map(item => item.id))
-      if ([...studio.ideas, ...studio.projects].some(item => ids.has(item.boardId))) {
-        setStudio(current => ({
-          ideas: current.ideas.map(item => ids.has(item.boardId) ? { ...item, boardId: '' } : item),
-          projects: current.projects.map(item => ids.has(item.boardId)
-            ? { ...item, boardId: '', scenes: item.scenes.map(scene => ({ ...scene, mediaId: undefined })) } : item),
-        }))
-        studioHistory.current = { past: [], future: [] }
-      }
-      const [target] = dialog.boards
-      const parent = dialog.boards.length === 1 ? parents.get(target.id) : undefined
-      if (parent) {
-        apply(current => removeCards(current, current.cards.filter(card => card.boardId === target.id).map(card => card.id), ''), undefined, parent)
-        navigate(parent.id)
-      } else {
-        const promoted = new Set(dialog.boards.flatMap(item => [
-          ...(item.releasedBoardIds ?? []), ...item.cards.flatMap(card => card.boardId ? [card.boardId] : []),
-        ]))
-        setBoards(current => current.filter(item => !ids.has(item.id)).map(item => promoted.has(item.id) ? { ...item, nested: false } : item))
-        for (const id of ids) {
-          histories.current.delete(id)
-          removedBoards.current.add(id)
-          cameras.current.delete(id)
-          pendingCameras.current.delete(id)
-          updateCameraError(id, false)
-        }
-        if (ids.has(active)) navigate(roots.find(item => !ids.has(item.id))?.id ?? promoted.values().next().value ?? 'sandbox')
-      }
     }
     setDialog(undefined)
+  }
+
+  function trashBoards(targets: Board[]) {
+    const selected = new Set(targets.map(item => item.id))
+    const deletedAt = Date.now()
+    const result = moveToTrash(allBoards, selected, deletedAt)
+    if (!result.roots.length) return
+    setBoards(current => current === allBoards ? result.boards : moveToTrash(current, selected, deletedAt).boards)
+    setBoardMenu(false)
+    setTrashUndo(result.roots)
+    setTrashNotice(true)
+    if (result.ids.has(exportBoard)) setExportBoard('')
+    if (result.ids.has(active)) {
+      const parent = ancestors.filter(item => !result.ids.has(item.id)).at(-1)
+      navigate(parent?.id ?? 'home')
+    }
+  }
+
+  function restoreTrashed(ids: string[]) {
+    setBoards(current => {
+      const restored = trashBoardIds(current, ids)
+      return current.map(board => {
+        if (!restored.has(board.id)) return board
+        const { trash, ...activeBoard } = board
+        return activeBoard
+      })
+    })
+    setTrashUndo(current => current.filter(id => !ids.includes(id)))
+    setTrashNotice(false)
+  }
+
+  function purgeTrashed() {
+    if (!trashConfirmation) return
+    const ids = trashBoardIds(allBoards, trashConfirmation.ids)
+    setBoards(current => {
+      const released = new Set(current.filter(board => ids.has(board.id)).flatMap(board => [
+        ...(board.releasedBoardIds ?? []), ...board.cards.flatMap(card => card.boardId ? [card.boardId] : []),
+      ]))
+      return current.filter(board => !ids.has(board.id)).map(board => {
+        const cleaned = withoutBoardReferences(board, ids)
+        return released.has(board.id) && cleaned.nested ? { ...cleaned, nested: false } : cleaned
+      })
+    })
+    setStudio(current => clearStudioBoardReferences(current, ids))
+    for (const frame of [...studioHistory.current.past, ...studioHistory.current.future]) {
+      frame.data = clearStudioBoardReferences(frame.data, ids)
+      if (frame.patch && ids.has(frame.patch.boardId)) frame.patch = undefined
+    }
+    for (const [id, history] of histories.current) {
+      if (ids.has(id)) histories.current.delete(id)
+      else for (const frame of [...history.past, ...history.future]) {
+        frame.board = withoutBoardReferences(frame.board, ids)
+        if (frame.transfer && ids.has(frame.transfer.boardId)) frame.transfer = undefined
+      }
+    }
+    for (const id of ids) {
+      removedBoards.current.add(id)
+      cameras.current.delete(id)
+      pendingCameras.current.delete(id)
+      updateCameraError(id, false)
+    }
+    setTrashUndo(current => current.filter(id => !ids.has(id)))
+    setTrashConfirmation(undefined)
   }
 
   function boardActions(targets: Board[]): ObjectAction[] {
@@ -446,7 +522,7 @@ export default function App() {
         { title: 'Сохранить как шаблон', icon: <Layers3 size={16} />, action: () => showDialog({ type: 'template', board: target }) },
         { title: 'Экспорт доски', icon: <Download size={16} />, action: () => { setBoardMenu(false); setExportBoard(target.id) } },
       ] : []),
-      { title: single ? 'Удалить доску' : 'Удалить доски', icon: <Trash2 size={16} />, danger: true, action: () => showDialog({ type: 'delete', boards: targets }) },
+      { title: translate('Переместить в корзину', 'Move to trash'), icon: <Trash2 size={16} />, danger: true, action: () => trashBoards(targets) },
     ]
   }
 
@@ -463,7 +539,6 @@ export default function App() {
         <div className="navigation">
           <h2 data-sidebar-label>Пространства</h2>
           <nav aria-label="Пространства">
-            <div className="nav-highlight" data-morph-marker aria-hidden="true" />
             {sections.map(({ id, title, icon: Icon }) => <button key={id} title={title} aria-label={title} onClick={() => navigate(id)}
               className={`nav-item${active === id || id==='studio'&&studioOpen || (id === 'sandbox' && board) ? ' nav-active' : ''}`} aria-current={active === id ? 'page' : undefined}>
               <Icon size={17} strokeWidth={1.7} /><span data-sidebar-label>{title}</span>
@@ -487,6 +562,12 @@ export default function App() {
             </div>)}
           </nav>
         </div>
+      <div className="sidebar-trash">
+        <button className={`nav-item${active === 'trash' ? ' nav-active' : ''}`} type="button" title={trashTitle} aria-label={trashTitle}
+          aria-current={active === 'trash' ? 'page' : undefined} onClick={() => navigate('trash')}>
+          <Trash2 size={17} strokeWidth={1.7} /><span data-sidebar-label>{trashTitle}</span>
+        </button>
+      </div>
     </FloatingSidebar>
     <main>
       <header className="topbar">
@@ -502,6 +583,7 @@ export default function App() {
             </span>)}
             <ChevronRight size={14} /><h1 className="breadcrumb-current">{board.name}</h1>
           </> : section && <><section.icon size={16} /><span className="breadcrumb-current">{section.title}</span></>}
+          {active === 'trash' && <><Trash2 size={16} /><span className="breadcrumb-current">{trashTitle}</span></>}
         </div>
         <div className="topbar-actions">
           {(loaded || status === 'error') && <div className={`save-state save-${status}`} aria-live="polite">
@@ -532,7 +614,19 @@ export default function App() {
         : studioOpen && loaded ? <Suspense fallback={<p className="studio-empty" role="status">Загружаем студию…</p>}>
           <Studio data={studio} boards={byId} active={active} go={navigate} openMaterial={openMaterial} commit={commitStudio}
             canUndo={Boolean(studioHistory.current.past.length)} canRedo={Boolean(studioHistory.current.future.length)} undo={()=>restoreStudio(true)} redo={()=>restoreStudio(false)}/>
-        </Suspense> : active === 'home' ? <Home boards={roots} navigate={navigate} boardActions={boardActions} create={() => setDialog({ type: 'create' })} />
+        </Suspense> : active === 'home' ? <BoardGallery boards={roots} navigate={navigate} boardActions={boardActions}
+          header={<><h1>Главная</h1><button className="button primary" onClick={() => setDialog({ type: 'create' })}><Plus size={17} /> Новая доска</button></>}
+          heading="Недавние доски" empty="Здесь появятся ваши доски."
+          backgroundActions={[{ title: 'Создать доску', icon: <Plus size={16} />, action: () => setDialog({ type: 'create' }) }]} />
+        : active === 'trash' ? <BoardGallery key="trash" boards={trashPreviews} heading={translate('Удалённые доски', 'Deleted boards')}
+          empty={translate('Корзина пуста.', 'Trash is empty.')}
+          header={<><h1>{trashTitle}</h1><button className="button danger" disabled={!trashRoots.length}
+            onClick={() => setTrashConfirmation({ ids: trashRoots.map(item => item.id), empty: true })}><Trash2 size={16} />{translate('Очистить корзину', 'Empty trash')}</button></>}
+          boardActions={targets => [
+            { title: translate('Восстановить', 'Restore'), icon: <RotateCcw size={16} />, action: () => restoreTrashed(targets.map(item => item.id)) },
+            { title: translate('Удалить навсегда', 'Delete permanently'), icon: <Trash2 size={16} />, danger: true,
+              action: () => setTrashConfirmation({ ids: targets.map(item => item.id), empty: false }) },
+          ]} />
           : loaded && <div className="placeholder">
             <div className="space-icon">{section && <section.icon size={25} strokeWidth={1.5} />}</div>
             <h1>{section?.title}</h1><p>{section?.description}</p>
@@ -556,23 +650,42 @@ export default function App() {
     </WorkspaceDialog>}>
       <DataSettings close={() => setPanel(undefined)} appearance={appearance} setAppearance={setAppearance} snap={snapObjects} setSnap={changeSnap} snapshot={snapshot} restore={importBackup} />
     </Suspense>}
-    {dialog && <BoardForm reference={dialog.type==='delete' && [...studio.ideas,...studio.projects].some(item => dialog.boards.some(board => board.id === item.boardId))} value={dialog} templates={availableTemplates} onClose={() => setDialog(undefined)} onSubmit={submitBoard} />}
+    {trashNotice && trashUndo.length > 0 && <div className="trash-notice" role="status">
+      <span>{translate(`В корзину перемещено досок: ${trashUndo.length}`, `Boards moved to trash: ${trashUndo.length}`)}</span>
+      <button type="button" className="button" aria-keyshortcuts="Control+Z Meta+Z" onClick={() => restoreTrashed(trashUndo)}>{translate('Отменить', 'Undo')}</button>
+      <button type="button" className="icon-button" aria-label={translate('Закрыть уведомление', 'Dismiss notification')} onClick={() => setTrashNotice(false)}><X size={16} /></button>
+    </div>}
+    {trashConfirmation && <WorkspaceDialog title={trashConfirmation.empty ? translate('Очистить корзину', 'Empty trash') : translate('Удалить навсегда', 'Delete permanently')}
+      icon={<Trash2 size={17} />} close={() => setTrashConfirmation(undefined)}>
+      <div className="trash-confirm">
+        <p>{translate('Выбранные доски, их вложенные доски и файлы будут удалены без возможности восстановления.',
+          'The selected boards, their nested boards, and their files will be permanently deleted.')}</p>
+        <footer className="dialog-footer">
+          <button type="button" className="button" autoFocus onClick={() => setTrashConfirmation(undefined)}>{translate('Отмена', 'Cancel')}</button>
+          <button type="button" className="button danger" onClick={purgeTrashed}>{translate('Удалить навсегда', 'Delete permanently')}</button>
+        </footer>
+      </div>
+    </WorkspaceDialog>}
+    {dialog && <BoardForm value={dialog} templates={availableTemplates} onClose={() => setDialog(undefined)} onSubmit={submitBoard} />}
   </div>
 }
 
-function Home({ boards, navigate, create, boardActions }: {
-  boards: Board[]; navigate: (id: string) => void; create: () => void; boardActions: (boards: Board[]) => ObjectAction[]
+function BoardGallery({ boards, navigate, header, heading, empty, boardActions, backgroundActions = [] }: {
+  boards: Board[]; navigate?: (id: string) => void; header: React.ReactNode; heading: string; empty: string
+  boardActions: (boards: Board[]) => ObjectAction[]; backgroundActions?: ObjectAction[]
 }) {
   const [selected, setSelected] = useState<string[]>([])
   const [context, setContext] = useState<{ x: number; y: number; ids: string[] }>()
   const [box, setBox] = useState<{ left: number; top: number; width: number; height: number }>()
   const drag = useRef<{ id: number; x: number; y: number; initial: string[] }>(undefined)
   const contextTrigger = useRef<HTMLElement>(null)
-  const recent = [...boards].sort((a, b) => Number(Boolean(b.favorite)) - Number(Boolean(a.favorite)) || b.updated - a.updated)
+  const recent = [...boards].sort((a, b) => Number(Boolean(b.favorite)) - Number(Boolean(a.favorite)) || (b.trash?.deletedAt ?? b.updated) - (a.trash?.deletedAt ?? a.updated))
+  const date = new Intl.DateTimeFormat(readLanguage(), { dateStyle: 'medium', timeStyle: 'short' })
   const targets = context ? recent.filter(item => context.ids.includes(item.id)) : []
 
   function openContext(x: number, y: number, trigger: HTMLElement, id?: string) {
     const ids = id ? selected.includes(id) ? selected : [id] : []
+    if (!ids.length && !backgroundActions.length) return
     contextTrigger.current = trigger
     setSelected(ids)
     setContext({ x, y, ids })
@@ -618,19 +731,19 @@ function Home({ boards, navigate, create, boardActions }: {
       if (event.key === 'Escape') setSelected([])
     }}>
     <div className="home-content">
-      <header><h1>Главная</h1><button className="button primary" onClick={create}><Plus size={17} /> Новая доска</button></header>
+      <header>{header}</header>
       <section aria-labelledby="recent-heading">
-        <h2 id="recent-heading">Недавние доски</h2>
+        <h2 id="recent-heading">{heading}</h2>
         {recent.length ? <div className="home-grid">{recent.map(item =>
           <button key={item.id} data-home-board={item.id} aria-pressed={selected.includes(item.id)} className="recent-tile"
             onClick={event => {
               if (event.ctrlKey || event.metaKey || event.shiftKey) {
                 setSelected(current => current.includes(item.id) ? current.filter(id => id !== item.id) : [...current, item.id])
-              } else if (event.detail === 0) navigate(item.id)
+              } else if (event.detail === 0 && navigate) navigate(item.id)
               else setSelected([item.id])
             }}
             onDoubleClick={event => {
-              if (!event.ctrlKey && !event.metaKey && !event.shiftKey) navigate(item.id)
+              if (!event.ctrlKey && !event.metaKey && !event.shiftKey) navigate?.(item.id)
             }}
             onContextMenu={event => {
               event.preventDefault()
@@ -640,9 +753,9 @@ function Home({ boards, navigate, create, boardActions }: {
               openContext(keyboard ? bounds.left : event.clientX, keyboard ? bounds.bottom : event.clientY, tile, item.id)
             }}>
             <BoardPreview board={item} />
-            <span className="recent-summary">{item.favorite ? <Star size={17} fill='currentColor' /> : <FolderKanban size={17} strokeWidth={1.65} />}<span>{item.name}</span><ChevronRight size={15} /></span>
+            <span className="recent-summary">{item.favorite ? <Star size={17} fill='currentColor' /> : <FolderKanban size={17} strokeWidth={1.65} />}<span>{item.name}{item.trash && <time dateTime={new Date(item.trash.deletedAt).toISOString()}>{date.format(item.trash.deletedAt)}</time>}</span>{navigate && <ChevronRight size={15} />}</span>
           </button>
-        )}</div> : <p className="home-empty">Здесь появятся ваши доски.</p>}
+        )}</div> : <p className="home-empty">{empty}</p>}
       </section>
     </div>
     {box && <div className="selection-box" style={box} />}
@@ -650,9 +763,9 @@ function Home({ boards, navigate, create, boardActions }: {
       setContext(undefined)
       if (focus) contextTrigger.current?.focus({ preventScroll: true })
     }} actions={targets.length ? [
-      ...(targets.length === 1 ? [{ title: 'Открыть', icon: <FolderKanban size={16} />, action: () => navigate(targets[0].id) }] : []),
+      ...(targets.length === 1 && navigate ? [{ title: 'Открыть', icon: <FolderKanban size={16} />, action: () => navigate(targets[0].id) }] : []),
       ...boardActions(targets),
-    ] : [{ title: 'Создать доску', icon: <Plus size={16} />, action: create }]} />
+    ] : backgroundActions} />
   </div>
 }
 
@@ -678,19 +791,18 @@ function BoardMenu({trigger,children,open}:{trigger:React.RefObject<HTMLButtonEl
   return <div ref={menu} aria-hidden={!open} inert={!open} className="popover board-menu" id="workspace-board-menu"><div className="menu-highlight" data-morph-marker aria-hidden="true" hidden/>{children}</div>
 }
 
-function BoardForm({ value, templates, onClose, onSubmit, reference }: {
-  reference:boolean; value: BoardDialog; templates: BoardTemplate[]; onClose: () => void; onSubmit: (name: string, templateId?: string) => void
+function BoardForm({ value, templates, onClose, onSubmit }: {
+  value: BoardDialog; templates: BoardTemplate[]; onClose: () => void; onSubmit: (name: string, templateId?: string) => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [name, setName] = useState(value.type === 'rename' || value.type === 'template' ? value.board.name : '')
   const [template, setTemplate] = useState('blank')
-  const title = value.type === 'create' ? 'Новая доска' : value.type === 'rename' ? 'Переименовать доску' : value.type === 'template' ? 'Сохранить как шаблон' : 'Удалить доску'
+  const title = value.type === 'create' ? 'Новая доска' : value.type === 'rename' ? 'Переименовать доску' : 'Сохранить как шаблон'
   useEffect(() => { dialog.current?.showModal() }, [])
   return <dialog ref={dialog} className="dialog" onCancel={event => { event.preventDefault(); onClose() }}>
-    <form onSubmit={event => { event.preventDefault(); if (value.type === 'delete' || name.trim()) onSubmit(name.trim(), template) }}>
+    <form onSubmit={event => { event.preventDefault(); if (name.trim()) onSubmit(name.trim(), template) }}>
       <div className="dialog-heading"><FolderKanban size={19} /><h2>{title}</h2><button type="button" className="icon-button" onClick={onClose} aria-label="Закрыть"><X size={17} /></button></div>
-      {value.type === 'delete' ? <p className="muted">{value.boards.length === 1 ? `Доска «${value.boards[0].name}» будет удалена из текущего пространства.` : `Выбранные доски (${value.boards.length}) будут удалены из текущего пространства.`} Вложенные доски сохранятся в списке досок. {reference && 'Связанные материалы и медиа сцен будут потеряны; проект, сценарий и задачи сохранятся.'}</p>
-        : <label className="field">Название<input autoFocus required maxLength={80} value={name} placeholder="Название доски" onChange={event => setName(event.target.value)} /></label>}
+      <label className="field">Название<input autoFocus required maxLength={80} value={name} placeholder="Название доски" onChange={event => setName(event.target.value)} /></label>
       {value.type === 'create' && <div className="field">Шаблон
         <GlassSelect label="Шаблон доски" value={template} options={[{ value: 'blank', label: 'Пустая доска' }, ...templates.map(item => ({ value: item.id, label: item.name }))]}
           change={id => {
@@ -698,7 +810,7 @@ function BoardForm({ value, templates, onClose, onSubmit, reference }: {
             if (!name.trim()) setName(templates.find(item => item.id === id)?.name ?? '')
           }} />
       </div>}
-      <footer className="dialog-footer"><button type="button" className="button" onClick={onClose}>Отмена</button><button type="submit" className={`button ${value.type === 'delete' ? 'danger' : 'primary'}`}>{value.type === 'create' ? 'Создать' : value.type === 'delete' ? 'Удалить' : 'Сохранить'}</button></footer>
+      <footer className="dialog-footer"><button type="button" className="button" onClick={onClose}>Отмена</button><button type="submit" className="button primary">{value.type === 'create' ? 'Создать' : 'Сохранить'}</button></footer>
     </form>
   </dialog>
 }

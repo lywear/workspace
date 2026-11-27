@@ -10,7 +10,7 @@ const legacyInboxId = 'workspace-inbox'
 
 export function migrateSpaces(workspace: Workspace & { cameras: Map<string, Camera> }) {
   const inbox = workspace.boards.find(board => board.id === legacyInboxId)
-  const removeInbox = inbox && !inbox.formerInbox && !inbox.cards.length && !inbox.connections.length &&
+  const removeInbox = inbox && !inbox.trash && !inbox.formerInbox && !inbox.cards.length && !inbox.connections.length &&
     !inbox.releasedBoardIds?.length &&
     !workspace.boards.some(board => board.cards.some(card => card.boardId === inbox.id) || board.releasedBoardIds?.includes(inbox.id)) &&
     ![...(workspace.studio?.ideas ?? []), ...(workspace.studio?.projects ?? [])].some(item => item.boardId === inbox.id)
@@ -22,7 +22,7 @@ export function migrateSpaces(workspace: Workspace & { cameras: Map<string, Came
   const active = workspace.active === 'inbox' ? legacyInboxId : workspace.active
   return {
     ...workspace, boards, cameras,
-    active: active === 'library' || (active === legacyInboxId && (!inbox || removeInbox)) ? 'home' : active,
+    active: active === 'library' || (active === legacyInboxId && (!inbox || removeInbox)) || boards.some(board => board.id === active && board.trash) ? 'home' : active,
   }
 }
 
