@@ -910,3 +910,19 @@ main { min-width: 0; display: flex; flex-direction: column; height: 100%; }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   :root { --chrome-blur: none; }
 }
+
+.card-embed { padding: 0; overflow: hidden; }
+.smart-embed { gap: 0; }
+.embed-picture { flex: none; width: 100%; aspect-ratio: 16 / 9; min-height: 0; border-radius: 0; }
+.embed-summary { padding: 7px 9px; overflow: auto; }
+.embed-copy h2 { font-size: 13px; margin-bottom: 2px; }
+.embed-actions { opacity: 0; transition: opacity 120ms; }
+.smart-embed:hover .embed-actions, .smart-embed:focus-within .embed-actions { opacity: 1; }
+.embed-viewer { flex: 0 1 auto; width: 100%; aspect-ratio: 16 / 9; }
+.media-dialog:has(.embed-viewer) { width: min(1120px, calc(100vw - 24px)); height: auto; max-height: calc(100dvh - 24px); }
+.media-dialog:has(.embed-viewer) .embed-viewer { max-height: calc(100dvh - 120px); min-height: 200px; }
+.card-video, .card-audio { padding: 7px; gap: 5px; }
+.card-video .inline-player video { width: 100%; aspect-ratio: 16 / 9; }
+@media (hover: none) { .embed-actions { opacity: 1; } }
+
+.embed-original { display: inline-flex; align-items: center; gap: 5px; padding: 5px; }

@@ -21,23 +21,56 @@ function whenVisible(node: Element, callback: () => void) {
   return () => { observer?.unobserve(node); visibleCallbacks.delete(node) }
 }
 
-function SourceLink({ href }: { href: string }) {
-  return <a className="icon-button" href={href} target="_blank" rel="noreferrer" aria-label={t('openOriginal')} title={t('openOriginal')}
-    onDoubleClick={event => event.stopPropagation()}><ArrowUpRight size={16} /></a>
+function SourceLink({ href, text = false }: { href: string; text?: boolean }) {
+  return <a className={text ? "embed-original" : "icon-button"} href={href} target="_blank" rel="noreferrer" aria-label={t('openOriginal')} title={t('openOriginal')}
+    onDoubleClick={event => event.stopPropagation()}><ArrowUpRight size={16} />{text && t('openOriginal')}</a>
+}
+
+type YouTubePlayer = { destroy:()=>void }
+type YouTubeAPI = { Player:new(node:HTMLIFrameElement, options:{events:{onReady:()=>void;onError:()=>void}})=>YouTubePlayer }
+let youtubeAPI:Promise<YouTubeAPI> | undefined
+function loadYouTubeAPI() {
+  return youtubeAPI ??= new Promise<YouTubeAPI>((resolve,reject)=>{
+    const host=window as typeof window & {YT?:YouTubeAPI;onYouTubeIframeAPIReady?:()=>void}
+    if(host.YT?.Player){resolve(host.YT);return}
+    const previous=host.onYouTubeIframeAPIReady
+    host.onYouTubeIframeAPIReady=()=>{previous?.();if(host.YT)resolve(host.YT)}
+    const script=document.createElement('script')
+    script.src='https://www.youtube.com/iframe_api'
+    script.onerror=()=>{script.remove();youtubeAPI=undefined;reject(new Error('YouTube unavailable'))}
+    document.head.append(script)
+  })
 }
 
 export function EmbedFrame({ source, title }: { source: EmbedSource; title: string }) {
   const [failed, setFailed] = useState(false)
+  const frame=useRef<HTMLIFrameElement>(null)
+  const timer=useRef<number>(undefined)
+  useEffect(()=>{
+    let disposed=false, player:YouTubePlayer|undefined
+    const fail=()=>{if(!disposed)setFailed(true)}
+    const timeout=window.setTimeout(fail,20000)
+    timer.current=timeout
+    if(source.provider==='youtube') void loadYouTubeAPI().then(api=>{
+      if(disposed||!frame.current)return
+      player=new api.Player(frame.current,{events:{onReady:()=>clearTimeout(timeout),onError:fail}})
+    }).catch(fail)
+    return ()=>{disposed=true;clearTimeout(timeout);player?.destroy()}
+  },[source.player,source.provider])
   if (!source.player) return null
-  return failed ? <p className="embed-unavailable">{t('embedLoadFailed')}</p>
-    : <iframe src={source.player} title={title} sandbox="allow-scripts allow-same-origin allow-presentation allow-forms allow-popups"
-      allow="encrypted-media; fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"
-      onError={() => setFailed(true)} />
+  const player=new URL(source.player)
+  if(source.provider==='youtube')player.searchParams.set('origin',location.origin)
+  return failed ? <div className="embed-unavailable" role="status"><p>{t('embedLoadFailed')}</p></div>
+    : <iframe ref={frame} src={player.href} title={title}
+      sandbox={source.provider==='youtube'?undefined:'allow-scripts allow-same-origin allow-presentation allow-forms allow-popups'}
+      allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"
+      onLoad={()=>{if(source.provider!=='youtube')window.clearTimeout(timer.current)}} onError={() => setFailed(true)} />
 }
 
 export function SmartEmbed({ card, open, cache }: { card: Card; open: () => void; cache: (metadata: EmbedMetadata) => void }) {
   const source = detectEmbed(card.url)
   const root = useRef<HTMLDivElement>(null)
+  const picture=useRef<HTMLDivElement>(null)
   const save = useRef(cache)
   save.current = cache
   const [live, setLive] = useState(false)
@@ -61,11 +94,11 @@ export function SmartEmbed({ card, open, cache }: { card: Card; open: () => void
   const visual = playable || Boolean(cover)
 
   return <div className="smart-embed" ref={root} data-provider={source?.provider}>
-    {visual && <div className="embed-picture">
+    {visual && <div className="embed-picture" ref={picture}>
       {cover && cover !== brokenImage ? <img src={cover} alt="" draggable={false} loading="lazy" referrerPolicy="no-referrer"
         onError={() => setBrokenImage(cover)} /> : source?.provider === 'image' ? <Image size={26} /> : <Globe2 size={25} />}
       {!live && playable && <button className="embed-load" type="button" aria-label={t('loadEmbeddedPlayer')}
-        title={t('loadEmbeddedPlayer')} onDoubleClick={event => event.stopPropagation()} onClick={() => setLive(true)}>
+        title={t('loadEmbeddedPlayer')} onDoubleClick={event => event.stopPropagation()} onClick={() => {const rect=picture.current!.getBoundingClientRect();if(rect.width<356||rect.height<200)open();else setLive(true)}}>
         <Play size={18} fill="currentColor" />
       </button>}
       {live && source && <div className="embed-live" onDoubleClick={event => event.stopPropagation()}>
@@ -98,12 +131,12 @@ export function EmbedViewer({ card, close }: { card: Card; close: () => void }) 
   if (!source) return null
   const title = card.title || card.embedMetadata?.title || source.title
   const image = card.embedMetadata?.image || source.image
-  return <MediaDialog title={title} full close={close}>
+  return <MediaDialog title={title} close={close}>
     <div className="embed-viewer">
       {source.player ? <EmbedFrame source={source} title={title} />
         : image && !failed ? <img src={image} alt={title} referrerPolicy="no-referrer" onError={() => setFailed(true)} />
           : <p className="embed-unavailable">{t('embedPreviewUnavailable')}</p>}
     </div>
-    <div className="embed-viewer-source"><span>{providerName(source.provider)}</span><SourceLink href={source.original} /></div>
+    <div className="embed-viewer-source"><span>{providerName(source.provider)}</span><SourceLink href={source.original} text /></div>
   </MediaDialog>
 }

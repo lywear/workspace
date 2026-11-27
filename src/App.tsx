@@ -561,7 +561,7 @@ export default function App() {
           <h2 data-sidebar-label>{t('spaces')}</h2>
           <nav aria-label={t('spaces')}>
             {sections.map(({ id, title, icon: Icon }) => <button key={id} title={title} aria-label={title} onClick={() => navigate(id)}
-              className={`nav-item${active === id || id==='studio'&&studioOpen || (id === 'sandbox' && board) ? ' nav-active' : ''}`} aria-current={active === id ? 'page' : undefined}>
+              className={`nav-item${active === id || id==='studio'&&studioOpen ? ' nav-active' : ''}`} aria-current={active === id ? 'page' : undefined}>
               <Icon size={17} strokeWidth={1.7} /><span data-sidebar-label>{title}</span>
             </button>)}
           </nav>
