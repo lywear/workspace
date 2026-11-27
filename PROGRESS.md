@@ -1,5 +1,5 @@
-# Workspace 0.6.1
+# Workspace 0.6.2
 
-- Refined the left tool settings, board action menus, Studio navigation and scrolling.
-- New projects open immediately with a temporary title; project details remain editable later.
-- Validation: production build and focused UX scenarios.
+- Creative Studio: visual project and idea cards, selection and context actions, quick ideas, inline scripts and storyboard frames.
+- Reference boards can be deleted with a warning and recreated; scene media references are cleared.
+- Checked focused Chromium flows, production build and path casing.
