@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { morphLead, morphTrail, snap, spring, springLoop } from './spring'
 
 export function useVerticalMorph(
-  host: RefObject<HTMLElement | null>, itemSelector: string, activeSelector: string, active: string | boolean,
+  host: RefObject<HTMLElement | null>, itemSelector: string, activeSelector: string, active: string | boolean, axis: 'vertical' | 'horizontal' = 'vertical',
 ) {
   const refresh = useRef<(() => void) | null>(null)
 
@@ -20,8 +20,8 @@ export function useVerticalMorph(
 
     const loop = springLoop(() => springs, () => {
       const start = Math.max(0, Math.min(top.x, bottom.x - 16))
-      marker.style.transform = `translateY(${start}px)`
-      marker.style.height = `${Math.max(16, bottom.x - start)}px`
+      marker.style.transform = axis === 'vertical' ? `translateY(${start}px)` : `translateX(${start}px)`
+      marker.style[axis === 'vertical' ? 'height' : 'width'] = `${Math.max(16, bottom.x - start)}px`
     })
 
     function select() {
@@ -62,7 +62,7 @@ export function useVerticalMorph(
     }
     const measure = () => {
       positions = new Map([...list.querySelectorAll<HTMLElement>(itemSelector)].map(el => [
-        el, { top: el.offsetTop, height: el.offsetHeight },
+        el, { top: axis === 'vertical' ? el.offsetTop : el.offsetLeft, height: axis === 'vertical' ? el.offsetHeight : el.offsetWidth },
       ]))
     }
     const observer = new ResizeObserver(() => {
@@ -96,7 +96,7 @@ export function useVerticalMorph(
       list.removeEventListener('focusin', focus)
       list.removeEventListener('focusout', blur)
     }
-  }, [host, itemSelector, activeSelector])
+  }, [host, itemSelector, activeSelector, axis])
 
   useLayoutEffect(() => refresh.current?.(), [active])
 }

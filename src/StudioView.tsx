@@ -1,6 +1,7 @@
-import { Suspense, useEffect, useState, type FormEvent } from 'react'
+import { Suspense, useEffect, useRef, useState, type ReactNode, type FormEvent } from 'react'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, FileUp, FolderKanban, Link2, Plus, Redo2, Undo2, X } from 'lucide-react'
 import { GlassSelect } from './GlassSelect'
+import { useVerticalMorph } from './verticalMorph'
 import { WorkspaceDialog } from './ProductivityDialogs'
 import { RichEditor } from './DocumentEditor'
 import { plainRichText, RichPreview } from './richText'
@@ -89,11 +90,11 @@ export default function Studio({data,boards,active,go,openMaterial,commit,undo,r
       <h1>{item?.title || 'Контент-студия'}</h1></div>
       <div className="studio-actions"><button className="icon-button" aria-label="Отменить изменение студии" disabled={!canUndo} onClick={undo}><Undo2 size={17}/></button>
       <button className="icon-button" aria-label="Повторить изменение студии" disabled={!canRedo} onClick={redo}><Redo2 size={17}/></button>
-      {!item&&<button className="button primary" onClick={()=>setCreate(view==='ideas'?'idea':'project')}><Plus size={17}/>{view==='ideas'?'Новая идея':'Новый проект'}</button>}</div>
+      {!item&&<button className="button primary" onClick={()=>{if(view==='ideas') setCreate('idea'); else {const {board,brief}=newBrief('Новый проект','tiktok'); const p=makeProject(brief,'short'); commit({...data,projects:[...data.projects,p]},board); select(p)}}}><Plus size={17}/>{view==='ideas'?'Новая идея':'Новый проект'}</button>}</div>
     </header>
     {!item ? <>
-      <nav className="studio-tabs" aria-label="Разделы студии">{([{id:'projects',name:'Проекты'},{id:'ideas',name:'Банк идей'},{id:'kanban',name:'Производство'},{id:'calendar',name:'Календарь'}] as const).map(v=>
-        <button key={v.id} className="button" aria-pressed={view===v.id} onClick={()=>{setView(v.id);setQuery('');setStatus('all')}}>{v.name}</button>)}</nav>
+      <StudioTabs label="Разделы студии" active={view}>{([{id:'projects',name:'Проекты'},{id:'ideas',name:'Банк идей'},{id:'kanban',name:'Производство'},{id:'calendar',name:'Календарь'}] as const).map(v=>
+        <button key={v.id} className="button" aria-pressed={view===v.id} onClick={()=>{setView(v.id);setQuery('');setStatus('all')}}>{v.name}</button>)}</StudioTabs>
       <div className="studio-filters">
         <input aria-label="Поиск в студии" placeholder="Поиск в студии" value={query} onChange={e=>setQuery(e.target.value)}/>
         <GlassSelect label="Фильтр платформы" value={platform} options={[{...all,label:'Все платформы'},...platforms]} change={setPlatform}/>
@@ -136,8 +137,8 @@ export default function Studio({data,boards,active,go,openMaterial,commit,undo,r
         <Field label="Описание" multiline value={item.description} save={description=>updateBrief({description})}/>
       </div>
       {idea&&<button className="button primary" onClick={()=>{const p=makeProject(idea,idea.platform==='tiktok'?'short':'long');commit({ideas:data.ideas.filter(i=>i.id!==idea.id),projects:[...data.projects,p]});setIdea(undefined);select(p)}}>Преобразовать в проект</button>}
-      {project&&<nav className="studio-tabs" aria-label="Разделы проекта">{([{id:'script',name:'Сценарий'},{id:'scenes',name:'Раскадровка'},{id:'materials',name:'Материалы'},{id:'tasks',name:'Задачи'}] as const).map(t=>
-        <button className="button" key={t.id} aria-pressed={tab===t.id} onClick={()=>setTab(t.id)}>{t.name}</button>)}</nav>}
+      {project&&<StudioTabs label="Разделы проекта" active={tab}>{([{id:'script',name:'Сценарий'},{id:'scenes',name:'Раскадровка'},{id:'materials',name:'Материалы'},{id:'tasks',name:'Задачи'}] as const).map(t=>
+        <button className="button" key={t.id} aria-pressed={tab===t.id} onClick={()=>setTab(t.id)}>{t.name}</button>)}</StudioTabs>}
       {project&&tab==='script'&&<div className="studio-list">{scriptParts.map(s=><section className="studio-script" key={s.value}><div><h2>{s.label}</h2><button className="button" onClick={()=>setPart(s.value)}>Редактировать</button></div>
         {project.script[s.value]?.richText?<RichPreview content={project.script[s.value]!.richText!}/>:<p>{project.script[s.value]?.body||'Текст ещё не добавлен.'}</p>}</section>)}</div>}
       {project&&tab==='scenes'&&<section className="studio-list">
@@ -178,6 +179,12 @@ export default function Studio({data,boards,active,go,openMaterial,commit,undo,r
     }}/>}
     {project&&part&&<ScriptDialog key={part} part={part} value={project.script[part]} close={()=>setPart(undefined)} save={value=>{updateProject(project.id,{script:{...project.script,[part]:value}});setPart(undefined)}}/>}
   </div>
+}
+
+function StudioTabs({label,active,children}:{label:string;active:string;children:ReactNode}) {
+ const ref=useRef<HTMLElement>(null)
+ useVerticalMorph(ref, 'button', '[aria-pressed="true"]', active, 'horizontal')
+ return <nav ref={ref} className="studio-tabs" aria-label={label}><div className="menu-highlight studio-highlight" data-morph-marker aria-hidden="true" hidden/>{children}</nav>
 }
 
 function materialName(c:Card) {return c.title||c.embedMetadata?.title||detectEmbed(c.url)?.title||c.url||kinds[c.kind]}
