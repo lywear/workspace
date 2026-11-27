@@ -23,17 +23,17 @@ export function GlassSelect<T extends string>({ label, value, options, change, d
     const list = menu.current!
     if (!list.matches(':popover-open')) list.showPopover()
     const place = () => {
-      const rect = button.getBoundingClientRect()
-      const inset = 8
-      const below = Math.max(0, window.innerHeight - rect.bottom - 2 * inset)
-      const above = Math.max(0, rect.top - 2 * inset)
+      const rect = (button.closest('.tool-settings') ?? button).getBoundingClientRect()
+      const inset = 8, gap = 12
+      const below = Math.max(0, window.innerHeight - rect.bottom - gap - inset)
+      const above = Math.max(0, rect.top - gap - inset)
       const contentHeight = Math.min(330, list.scrollHeight + 2)
-      if (compactIcon && button.closest('[data-edge="left"]') && window.innerWidth - rect.right >= 162) {
+      if (compactIcon && button.closest('[data-edge="left"]') && window.innerWidth - rect.right >= 164) {
         list.dataset.side = 'right'
         list.style.minWidth = '144px'
         list.style.maxHeight = `${Math.min(330, window.innerHeight - 16)}px`
         const width = list.offsetWidth
-        list.style.left = `${Math.max(inset, Math.min(rect.right + inset, window.innerWidth - width - inset))}px`
+        list.style.left = `${Math.max(inset, Math.min(rect.right + gap, window.innerWidth - width - inset))}px`
         list.style.top = `${Math.max(inset, Math.min(rect.top, window.innerHeight - list.offsetHeight - inset))}px`
         return
       }
@@ -45,7 +45,7 @@ export function GlassSelect<T extends string>({ label, value, options, change, d
       list.style.maxHeight = `${maxHeight}px`
       const width = list.offsetWidth
       list.style.left = `${Math.max(inset, Math.min(rect.left, window.innerWidth - width - inset))}px`
-      list.style.top = `${upward ? Math.max(inset, rect.top - inset - list.offsetHeight) : rect.bottom + inset}px`
+      list.style.top = `${upward ? Math.max(inset, rect.top - gap - list.offsetHeight) : rect.bottom + gap}px`
     }
     place()
     const rows = list.querySelectorAll<HTMLButtonElement>('[role="option"]')

@@ -9,7 +9,7 @@ type Label = { node: HTMLElement; value: Spring; start: number; painted: number 
 export function useSidebarMotion(collapsed: boolean, active: string) {
   const sidebar = useRef<HTMLElement>(null)
   const controller = useRef<{ toggle: (closed: boolean) => void }>(null)
-  useVerticalMorph(sidebar, '.nav-item', '.nav-active', active)
+  useVerticalMorph(sidebar, '.nav-item, .board-row', '.current-board, .nav-active', active)
   const initial = useRef(collapsed)
 
   useLayoutEffect(() => {

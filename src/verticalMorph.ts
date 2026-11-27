@@ -24,9 +24,9 @@ export function useVerticalMorph(
       marker.style[axis === 'vertical' ? 'height' : 'width'] = `${Math.max(16, bottom.x - start)}px`
     })
 
-    function select() {
+    function select(force = false) {
       const next = hovered ?? focused ?? list.querySelector<HTMLElement>(activeSelector)
-      if (next === target) return
+      if (next === target && !force) return
       marker.hidden = !next
       if (next) {
         const geometry = positions.get(next)
@@ -62,10 +62,10 @@ export function useVerticalMorph(
     }
     const measure = () => {
       positions = new Map([...list.querySelectorAll<HTMLElement>(itemSelector)].map(el => [
-        el, { top: axis === 'vertical' ? el.offsetTop : el.offsetLeft, height: axis === 'vertical' ? el.offsetHeight : el.offsetWidth },
+        el, { top: axis === 'vertical' ? el.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop : el.getBoundingClientRect().left - list.getBoundingClientRect().left + list.scrollLeft, height: axis === 'vertical' ? el.offsetHeight : el.offsetWidth },
       ]))
     }
-    const observer = new ResizeObserver(() => {
+    const update = () => {
       measure()
       if (target && positions.has(target)) {
         const next = positions.get(target)!
@@ -74,13 +74,17 @@ export function useVerticalMorph(
         bottom.t = next.top + next.height
         loop.wake()
       }
-    })
+    }
+    const observer = new ResizeObserver(update)
     observer.observe(list)
+    const mutations = new MutationObserver(update)
+    mutations.observe(list, { childList: true, subtree: true })
+    list.addEventListener('scroll', update, true)
     refresh.current = () => {
       measure()
       if (list.closest('[inert]')) { hovered = null; focused = null }
       marker.hidden = true
-      select()
+      select(true)
       if (target) marker.hidden = false
     }
     list.addEventListener('pointerover', over)
@@ -90,6 +94,8 @@ export function useVerticalMorph(
     return () => {
       refresh.current = null
       observer.disconnect()
+      mutations.disconnect()
+      list.removeEventListener('scroll', update, true)
       loop.dispose()
       list.removeEventListener('pointerover', over)
       list.removeEventListener('pointerleave', leave)

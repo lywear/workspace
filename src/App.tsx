@@ -556,7 +556,7 @@ export default function App() {
     onDragStart={event => {
       if (event.target instanceof Element && !event.target.closest('input, textarea, [contenteditable], [draggable="true"]')) event.preventDefault()
     }}>
-    <FloatingSidebar active={board ? 'sandbox' : studioOpen ? 'studio' : active} menuOpen={boardMenu === 'sidebar'}>
+    <FloatingSidebar active={studioOpen ? 'studio' : active} menuOpen={boardMenu === 'sidebar'}>
         <div className="navigation">
           <h2 data-sidebar-label>{t('spaces')}</h2>
           <nav aria-label={t('spaces')}>
@@ -797,13 +797,14 @@ function BoardMenu({trigger,children,open}:{trigger:React.RefObject<HTMLButtonEl
     const place=()=>{
       const anchor=trigger.current, panel=menu.current
       if(!anchor || !panel)return
-      const rect=anchor.getBoundingClientRect(), inset=8
+      const rect=anchor.getBoundingClientRect(), inset=8, gap=12
       const sidebar=anchor.closest('.sidebar')?.getBoundingClientRect()
-      const right=sidebar ? sidebar.right : rect.right
-      panel.style.maxWidth=sidebar ? `${Math.max(40,innerWidth-right-2*inset)}px` : 'calc(100vw - 16px)'
-      const x=right+inset+panel.offsetWidth <= innerWidth-inset ? right+inset : (sidebar ? right+inset : rect.left-panel.offsetWidth-inset)
+      const parent=sidebar ?? anchor.closest('.topbar')?.getBoundingClientRect() ?? rect
+      panel.style.maxWidth=sidebar ? `${Math.max(40,innerWidth-parent.right-gap-inset)}px` : 'calc(100vw - 16px)'
+      panel.style.maxHeight=`${sidebar ? innerHeight-2*inset : Math.max(40,innerHeight-parent.bottom-gap-inset)}px`
+      const x=sidebar ? parent.right+gap : rect.right-panel.offsetWidth
       panel.style.left=`${Math.max(inset,Math.min(x,innerWidth-panel.offsetWidth-inset))}px`
-      panel.style.top=`${Math.max(inset,Math.min(rect.top,innerHeight-panel.offsetHeight-inset))}px`
+      panel.style.top=`${sidebar ? Math.max(inset,Math.min(rect.top,innerHeight-panel.offsetHeight-inset)) : parent.bottom+gap}px`
     }
     place(); const observer=new ResizeObserver(place); const sidebar=trigger.current?.closest('.sidebar'); if(sidebar)observer.observe(sidebar)
     window.addEventListener('resize',place); window.addEventListener('scroll',place,true)
