@@ -12,20 +12,20 @@ import { MediaPlayer } from './MediaPlayer'
 import { useImage } from './useImage'
 import { kindLabel, uid, type Board, type Card } from './model'
 import { detectEmbed } from './embeds'
-import { formats, makeProject, newBrief, newScene, platforms, scriptParts, statuses, studioMaterial, type Brief, type Format, type Platform, type Project, type Scene, type ScriptPart, type Status, type StudioData } from './studio'
+import { formats, makeProject, newBrief, newScene, studioPlatforms, scriptParts, statuses, studioMaterial, type Brief, type Format, type Platform, type Project, type Scene, type ScriptPart, type Status, type StudioData } from './studio'
 
 type Props = { data:StudioData; boards:Map<string,Board>; active:string; go:(route:string)=>void; openMaterial:(boardId:string,cardId:string)=>void;
   commit:(next:StudioData, board?:Board)=>void; undo:()=>void; redo:()=>void; canUndo:boolean; canRedo:boolean }
 const all={value:'all'} as const
 const labelOf=<T extends string>(options:readonly {value:T;label:string}[], value:T)=>options.find(o=>o.value===value)?.label
 
-function Field({label,value,save,multiline=false,type='text'}:{label:string;value:string;save:(value:string)=>void;multiline?:boolean;type?:string}) {
+function Field({label,value,save,multiline=false,type='text',suggestions}:{label:string;value:string;save:(value:string)=>void;multiline?:boolean;type?:string;suggestions?:string[]}) {
   const [draft,setDraft]=useState(value)
   useEffect(()=>setDraft(value),[value])
   const change=(value:string)=>setDraft(value)
   const finish=()=>{ if(draft!==value)save(draft) }
   return <label className="field">{label}{multiline ? <textarea aria-label={label} rows={3} value={draft} onChange={e=>change(e.target.value)} onBlur={finish}/>
-    : <input aria-label={label} type={type} value={draft} onChange={e=>change(e.target.value)} onBlur={finish} />}</label>
+    : <input aria-label={label} type={type} list={suggestions ? `suggest-${label}` : undefined} value={draft} onChange={e=>change(e.target.value)} onBlur={finish} />}{suggestions&&<datalist id={`suggest-${label}`}>{suggestions.map(value=><option key={value} value={value}/>)}</datalist>}</label>
 }
 function MaterialImage({card}:{card:Card}) {
   const source=useImage(card.image)
@@ -34,6 +34,8 @@ function MaterialImage({card}:{card:Card}) {
 }
 
 export default function Studio({data,boards,active,go,openMaterial,commit,undo,redo,canUndo,canRedo}:Props) {
+  const platforms=studioPlatforms(data)
+  const [managePlatforms,setManagePlatforms]=useState(false)
   const [view,setView]=useState<'projects'|'ideas'|'kanban'|'calendar'>('projects')
   const [selected,setSelected]=useState<string[]>([])
   const [deleteIds,setDeleteIds]=useState<string[]>()
@@ -118,9 +120,9 @@ export default function Studio({data,boards,active,go,openMaterial,commit,undo,r
     <header className="studio-head">
       <div>{item&&<button className="icon-button" aria-label={t('backToList')} onClick={()=>{setIdea(undefined);go('studio')}}><ArrowLeft size={19}/></button>}
       <h1>{item?.title || t('contentStudio')}</h1></div>
-      <div className="studio-actions"><button className="icon-button" aria-label={t('undoStudioChange')} disabled={!canUndo} onClick={undo}><Undo2 size={17}/></button>
+      <div className="studio-actions"><button className="button" onClick={()=>setManagePlatforms(true)}>{t('managePlatforms')}</button><button className="icon-button" aria-label={t('undoStudioChange')} disabled={!canUndo} onClick={undo}><Undo2 size={17}/></button>
       <button className="icon-button" aria-label={t('redoStudioChange')} disabled={!canRedo} onClick={redo}><Redo2 size={17}/></button>
-      {!item&&<button className="button primary" onClick={()=>{if(view==='ideas') setCreate('idea'); else {const {board,brief}=newBrief(t('newProject'),'tiktok'); const p=makeProject(brief,'short'); commit({...data,projects:[...data.projects,p]},board); select(p)}}}><Plus size={17}/>{view==='ideas'?t('newIdea'):t('newProject')}</button>}</div>
+      {!item&&<button className="button primary" onClick={()=>{setCreate(view==='ideas'?'idea':'project')}}><Plus size={17}/>{view==='ideas'?t('newIdea'):t('newProject')}</button>}</div>
     </header>
     {!item ? <>
       <StudioTabs label={t('studioSections')} active={view}>{([{id:'projects',name:t('projects')},{id:'ideas',name:t('ideaBank')},{id:'kanban',name:t('production')},{id:'calendar',name:t('calendar')}] as const).map(v=>
@@ -139,7 +141,7 @@ export default function Studio({data,boards,active,go,openMaterial,commit,undo,r
         {!projects.some(p=>p.status!=='published')&&<p className="studio-empty">{t('noActiveProjects')}</p>}
         {projects.some(p=>p.status==='published')&&<><h2>{t('publishedProjects')}</h2><div className="studio-card-grid">{projects.filter(p=>p.status==='published').map(p=>card(p))}</div></>}
       </section><section><h2>{t('upcomingPublications')}</h2>
-        {upcoming.slice(0,6).map(p=><ProjectRow key={p.id} project={p} open={()=>select(p)}/>)}
+        {upcoming.slice(0,6).map(p=><ProjectRow key={p.id} project={p} platforms={platforms} open={()=>select(p)}/>)}
         {!upcoming.length&&<p className="studio-empty">{t('noPublicationsScheduledYet')}</p>}
         <h2>{t('recentMaterials')}</h2>
         {(() => { const recent=projects.map(p=>boards.get(p.boardId)).filter((b): b is Board=>Boolean(b)).sort((a,b)=>b.updated-a.updated).flatMap(b=>[...b.cards].reverse().map(card=>({b,card}))).slice(0,6)
@@ -148,7 +150,7 @@ export default function Studio({data,boards,active,go,openMaterial,commit,undo,r
       {view==='ideas'&&<section className="studio-card-grid">{data.ideas.filter(match).map(i=>card(i))}
         {!data.ideas.some(match)&&<p className="studio-empty">{t('noIdeasMatchTheCurrentFilters')}</p>}</section>}
       {view==='kanban'&&<div className="studio-kanban">{statuses().map(column=><section key={column.value} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();changeStatus(e.dataTransfer.getData('text/plain'),column.value)}}>
-        <h2>{column.label}</h2>{projects.filter(p=>p.status===column.value).map(p=><ProjectRow key={p.id} project={p} open={()=>select(p)} draggable/>)}
+        <h2>{column.label}</h2>{projects.filter(p=>p.status===column.value).map(p=><ProjectRow key={p.id} project={p} platforms={platforms} open={()=>select(p)} draggable/>)}
       </section>)}</div>}
       {view==='calendar'&&<section className="studio-calendar"><header><button className="icon-button" aria-label={t('previousMonth')} onClick={()=>setMonth(new Date(month.getFullYear(),month.getMonth()-1,1))}><ArrowLeft size={16}/></button>
         <h2>{month.toLocaleDateString(readLanguage(),{month:'long',year:'numeric'})}</h2><button className="icon-button" aria-label={t('nextMonth')} onClick={()=>setMonth(new Date(month.getFullYear(),month.getMonth()+1,1))}><ArrowRight size={16}/></button></header>
@@ -160,15 +162,15 @@ export default function Studio({data,boards,active,go,openMaterial,commit,undo,r
     </> : <>
       <details className="studio-about" key={item.id}><summary>{t('aboutTheProject')}</summary><div className="studio-fields">
         <Field label={t('name')} value={item.title} save={title=>{if(title.trim())updateBrief({title:title.trim()})}}/>
-        <div className="field">{t('platform')}<GlassSelect label={t('platform')} value={item.platform} options={platforms} change={platform=>updateBrief({platform})}/></div>
-        <Field label={t('category')} value={item.category} save={category=>updateBrief({category})}/>
+        <div className="field">{t('platform')}<GlassSelect label={t('platform')} value={item.platform} options={platforms.filter(p=>!p.deleted||p.value===item.platform)} change={platform=>updateBrief({platform})}/></div>
+        <Field label={t('category')} value={item.category} suggestions={categories} save={category=>updateBrief({category})}/>
         <Field label={t('tags')} value={item.tags} save={tags=>updateBrief({tags})}/>
         {project&&<><div className="field">{t('format')}<GlassSelect label={t('format')} value={project.format} options={formats()} change={format=>updateProject(project.id,{format})}/></div>
         <div className="field">{t('status')}<GlassSelect label={t('status')} value={project.status} options={statuses()} change={status=>changeStatus(project.id,status)}/></div>
         <Field label={t('publicationDate')} type="date" value={project.date} save={date=>updateProject(project.id,{date})}/></>}
         <Field label={t('description')} multiline value={item.description} save={description=>updateBrief({description})}/>
       </div></details>
-      {idea&&<button className="button primary" onClick={()=>{const p=makeProject(idea,idea.platform==='tiktok'?'short':'long');commit({ideas:data.ideas.filter(i=>i.id!==idea.id),projects:[...data.projects,p]});setIdea(undefined);select(p)}}>{t('convertToProject')}</button>}
+      {idea&&<button className="button primary" onClick={()=>{const p=makeProject(idea,'short');commit({...data,ideas:data.ideas.filter(i=>i.id!==idea.id),projects:[...data.projects,p]});setIdea(undefined);select(p)}}>{t('convertToProject')}</button>}
       {project&&<StudioTabs label={t('projectSections')} active={tab}>{([{id:'script',name:t('script')},{id:'scenes',name:t('storyboard')},{id:'materials',name:t('materials')},{id:'tasks',name:t('tasks')}] as const).map(t=>
         <button className="button" key={t.id} aria-pressed={tab===t.id} onClick={()=>setTab(t.id)}>{t.name}</button>)}</StudioTabs>}
       {project&&tab==='script'&&<div className="studio-list">{scriptParts().map(s=><InlineScript key={project.id+':'+s.value+':'+JSON.stringify(project.script[s.value]??null)} label={s.label} value={project.script[s.value]} save={value=>updateProject(project.id,{script:{...project.script,[s.value]:value}})}/>)}</div>}
@@ -215,7 +217,8 @@ export default function Studio({data,boards,active,go,openMaterial,commit,undo,r
       {title:t('delete'),danger:true,action:()=>setDeleteIds([...selected])},
     ]}/>
     {deleteIds&&<DeleteStudioDialog close={()=>setDeleteIds(undefined)} remove={()=>{commit({...data,projects:data.projects.filter(p=>!deleteIds.includes(p.id)),ideas:data.ideas.filter(i=>!deleteIds.includes(i.id))});setSelected([]);setDeleteIds(undefined)}}/>}
-    {create&&<CreateDialog kind={create} close={()=>setCreate(undefined)} create={(title,platform,format)=>{
+    {managePlatforms&&<PlatformDialog data={data} commit={commit} close={()=>setManagePlatforms(false)}/>}
+    {create&&<CreateDialog platforms={platforms.filter(p=>!p.deleted)} kind={create} close={()=>setCreate(undefined)} create={(title,platform,format)=>{
       const {board,brief}=newBrief(title,platform)
       if(create==='idea'){commit({...data,ideas:[...data.ideas,brief]},board);setIdea(brief.id)}
       else {const p=makeProject(brief,format);commit({...data,projects:[...data.projects,p]},board);select(p)}
@@ -253,7 +256,7 @@ function StudioTabs({label,active,children}:{label:string;active:string;children
 }
 
 function materialName(c:Card) {return c.title||c.embedMetadata?.title||detectEmbed(c.url)?.title||c.url||kindLabel(c.kind)}
-function ProjectRow({project,open,draggable=false}:{project:Project;open:()=>void;draggable?:boolean}) {
+function ProjectRow({project,open,draggable=false,platforms}:{platforms:{value:string;label:string}[];project:Project;open:()=>void;draggable?:boolean}) {
  return <button draggable={draggable} onDragStart={e=>e.dataTransfer.setData('text/plain',project.id)} className="studio-row" onClick={open}>
   <strong>{project.title}</strong><span>{labelOf(platforms,project.platform)} · {labelOf(statuses(),project.status)}{project.date&&' · '+project.date}</span></button>
 }
@@ -273,12 +276,12 @@ function TaskInput({add}:{add:(value:string)=>void}) {
   <input aria-label={t('newTask')} value={value} onChange={e=>setValue(e.target.value)} placeholder={t('newTask')}/><button className="button"><Plus size={15}/> {t('add')}</button>
  </form>
 }
-function CreateDialog({kind,close,create}:{kind:'idea'|'project';close:()=>void;create:(title:string,platform:Platform,format:Format)=>void}) {
+function CreateDialog({kind,close,create,platforms}:{platforms:{value:string;label:string}[];kind:'idea'|'project';close:()=>void;create:(title:string,platform:Platform,format:Format)=>void}) {
  const [title,setTitle]=useState(''),[platform,setPlatform]=useState<Platform>('tiktok'),[format,setFormat]=useState<Format>('short')
  return <WorkspaceDialog title={kind==='idea'?t('newIdea'):t('newProject')} close={close}><form onSubmit={(e:FormEvent)=>{e.preventDefault();if(title.trim())create(title.trim(),platform,format)}}>
   <label className="field">{t('name')}<input data-initial-focus required value={title} onChange={e=>setTitle(e.target.value)}/></label>
   <GlassSelect label={t('platform')} value={platform} options={platforms} change={setPlatform}/>
-  {kind==='project'&&<GlassSelect label={t('projectTemplate')} value={format} options={formats()} change={value=>{setFormat(value);if(value==='long')setPlatform('youtube')}}/>}
+  {kind==='project'&&<GlassSelect label={t('projectTemplate')} value={format} options={formats()} change={setFormat}/>}
   <footer className="backup-actions"><button type="button" className="button" onClick={close}>{t('cancel')}</button><button className="button primary">{t('create')}</button></footer>
  </form></WorkspaceDialog>
 }
@@ -291,4 +294,17 @@ function InlineScript({label,value,save}:{label:string;value:Project['script'][S
  return <section className="studio-script" onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))flush()}}><h2>{label}</h2>
   <Suspense fallback={<p role="status">{t('loadingEditor')}</p>}><RichEditor value={initial.current} onChange={(richText,body)=>{draft.current={richText,body};dirty.current=true}}/></Suspense>
  </section>
+}
+
+function PlatformDialog({data,commit,close}:{data:StudioData;commit:(data:StudioData)=>void;close:()=>void}) {
+ const [name,setName]=useState('')
+ return <WorkspaceDialog title={t('managePlatforms')} close={close}>
+  <form className="studio-inline" onSubmit={e=>{e.preventDefault();if(!name.trim())return;commit({...data,platforms:[...data.platforms??[],{value:'custom:'+uid(),label:name.trim()}]});setName('')}}>
+   <input aria-label={t('platformName')} required maxLength={100} value={name} onChange={e=>setName(e.target.value)}/><button className="button">{t('add')}</button>
+  </form>
+  {(data.platforms??[]).filter(p=>!p.deleted).map(p=><div className="studio-inline" key={p.value}>
+   <Field label={t('platformName')} value={p.label} save={label=>{if(label.trim())commit({...data,platforms:data.platforms?.map(item=>item.value===p.value?{...item,label:label.trim()}:item)})}}/>
+   <button className="button danger" onClick={()=>commit({...data,platforms:data.platforms?.map(item=>item.value===p.value?{...item,deleted:true}:item)})}>{t('delete')}</button>
+  </div>)}<p className="studio-empty">{t('platformRemovalHint')}</p>
+ </WorkspaceDialog>
 }

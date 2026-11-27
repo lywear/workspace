@@ -310,7 +310,7 @@ export const ru = {
   localStorage: "Локальное хранилище",
   localVideo: "Локальное видео",
   lockPosition: "Заблокировать позицию",
-  longYoutubeVideo: "Длинное YouTube-видео",
+  longYoutubeVideo: "Длинное видео",
   mainColors: "Основные цвета",
   mainSection: "Основная часть",
   materialLink: "Ссылка на материал",
@@ -594,4 +594,7 @@ export const ru = {
   zoomOutHint: "Уменьшить",
   zoomOutOnPdf: "Уменьшить PDF",
   zoomTo100: "Масштаб 100%",
+  managePlatforms: "Платформы",
+  platformName: "Название платформы",
+  platformRemovalHint: "Удалённые платформы остаются в существующих проектах и фильтрах.",
 } as const

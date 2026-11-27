@@ -5,7 +5,7 @@ import type { Board, Camera, Card } from './model'
 import { uid } from './model'
 import { isContainer } from './organization'
 import type { SharedNotes } from './sharedNotes'
-import { emptyStudio, type StudioData } from './studio'
+import { emptyStudio, studioPlatforms, type StudioData } from './studio'
 import { migrateSpaces, type Workspace } from './storage'
 import type { DockEdge } from './ToolSettingsDock'
 import type { Appearance } from './preferences'
@@ -219,12 +219,15 @@ export function mergeBackup(current: Workspace, saved: WorkspaceSnapshot) {
   const previousStudio=current.studio??emptyStudio
   const sourceStudio=saved.workspace.studio??emptyStudio
   const studioIds=remap([...previousStudio.ideas,...previousStudio.projects].map(i=>i.id),[...sourceStudio.ideas,...sourceStudio.projects].map(i=>i.id))
-  const copyBrief=<T extends {id:string;boardId:string}>(item:T)=>({...item,id:studioIds.get(item.id)!,boardId:item.boardId ? boardIds.get(item.boardId)! : ''})
+  const previousPlatforms=studioPlatforms(previousStudio).filter(p=>!['tiktok','youtube','instagram','twitch','telegram','vk'].includes(p.value))
+  const importedPlatforms=studioPlatforms(sourceStudio).filter(p=>!['tiktok','youtube','instagram','twitch','telegram','vk'].includes(p.value))
+  const platformIds=remap(previousPlatforms.map(p=>p.value),importedPlatforms.map(p=>p.value))
+  const copyBrief=<T extends {id:string;boardId:string;platform:string}>(item:T)=>({...item,platform:platformIds.get(item.platform)??item.platform,id:studioIds.get(item.id)!,boardId:item.boardId ? boardIds.get(item.boardId)! : ''})
   const studioRoute=saved.workspace.active.startsWith('studio:')?studioIds.get(saved.workspace.active.slice(7)):undefined
   const workspace: Workspace = {
     boards: [...current.boards, ...boards],
     active: boardIds.get(saved.workspace.active) ?? (studioRoute?'studio:'+studioRoute:current.active),
-    studio:{ideas:[...previousStudio.ideas,...sourceStudio.ideas.map(copyBrief)],projects:[...previousStudio.projects,...sourceStudio.projects.map(copyBrief)]},
+    studio:{platforms:[...previousPlatforms,...importedPlatforms.map(p=>({...p,value:platformIds.get(p.value)!}))],ideas:[...previousStudio.ideas,...sourceStudio.ideas.map(copyBrief)],projects:[...previousStudio.projects,...sourceStudio.projects.map(copyBrief)]},
     sharedNotes: { ...previous, ...Object.fromEntries(Object.entries(notes).map(([id, value]) => [noteIds.get(id)!, value])) },
     templates: [...current.templates ?? [], ...(saved.workspace.templates ?? []).map(item => ({ ...item, id: templateIds.get(item.id)! }))],
   }
