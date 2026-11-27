@@ -5,8 +5,13 @@ import { WorkspaceDialog } from './ProductivityDialogs'
 import { dockEdges, readDockEdge, writeDockEdge, type DockEdge } from './ToolSettingsDock'
 import { makeBackup, readBackup, type WorkspaceSnapshot } from './workspaceBackup'
 import { downloadBlob } from './download'
+import { accents, themes, type Appearance } from './preferences'
 
-export default function DataSettings({ close, snap, setSnap, snapshot, restore }: {
+const themeLabels = { graphite: 'Графитовая', light: 'Светлая' }
+const accentLabels = { neutral: 'Нейтральный', blue: 'Синий', mint: 'Мятный', violet: 'Фиолетовый', amber: 'Янтарный' }
+
+export default function DataSettings({ close, snap, setSnap, snapshot, restore, appearance, setAppearance }: {
+  appearance: Appearance; setAppearance: (value: Appearance) => void
   close: () => void; snap: boolean; setSnap: (enabled: boolean) => void
   snapshot: () => WorkspaceSnapshot; restore: (backup: WorkspaceSnapshot, restorePreferences: boolean) => Promise<void>
 }) {
@@ -59,6 +64,17 @@ export default function DataSettings({ close, snap, setSnap, snapshot, restore }
 
   return <WorkspaceDialog title="Настройки Workspace" icon={<Settings2 size={17} />} close={() => { if (!busy) close() }} className="workspace-settings">
     <div className="settings-content">
+      <section aria-labelledby="appearance-settings">
+        <h3 id="appearance-settings">Оформление</h3>
+        <div className="setting-row"><span>Тема</span>
+          <GlassSelect label="Тема" value={appearance.theme} options={themes.map(value => ({ value, label: themeLabels[value] }))}
+            change={theme => setAppearance({ ...appearance, theme })} disabled={busy} />
+        </div>
+        <div className="setting-row"><span>Акцентный цвет</span>
+          <GlassSelect label="Акцентный цвет" value={appearance.accent} options={accents.map(value => ({ value, label: accentLabels[value] }))}
+            change={accent => setAppearance({ ...appearance, accent })} disabled={busy} />
+        </div>
+      </section>
       <section aria-labelledby="display-settings">
         <h3 id="display-settings"><PanelTop size={15} /> Управление</h3>
         <div className="setting-row"><span>Панель настроек инструмента</span>

@@ -4,14 +4,14 @@ Workspace is a desktop tool for organising personal boards. Graphite surfaces an
 
 ## Visual system
 
-- Use neutral graphite for the application shell and workspace. Use warm red only for destructive actions and errors. Keep uploaded artwork in its original colours.
+- Use graphite as the default theme. The light theme uses the same surface, text and interaction tokens. The selected accent applies to focus, active markers, selection and primary actions. Reserve warm red for destructive actions and errors. Keep uploaded artwork in its original colours.
 - Use the system sans serif with the bundled Inter font as a fallback. Keep navigation and controls compact, with larger type reserved for page headings and board content.
 - Use translucent graphite, a thin light rim and a soft shadow for floating controls and transient panels. Use solid, lightly bordered surfaces for canvas cards. Keep the grid subtle and the selection border visible.
 - Show board previews using saved card positions, connections and images. The supplied architectural image is the existing generated artwork from the demo board.
 
 ## Floating chrome
 
-The top bar, navigation panel and tool dock share a translucent graphite tint, a fine light rim and a soft shadow. The top bar spans the window with 14 px side insets. The navigation panel sits below it, with a 58 px icon rail that expands to 232 px. A long board list scrolls inside the panel.
+The top bar, navigation panel and tool dock share a translucent base tint, a directional reflection, a fine rim and two soft shadows. The canvas chrome uses static layers so camera motion can reuse them. The top bar spans the window with 14 px side insets. The navigation panel sits below it, with a 58 px icon rail that expands to 232 px. A long board list scrolls inside the panel.
 
 The workspace background continues behind the chrome. The canvas uses the whole window. The sidebar, header and dock float above it, so opening or pinning navigation leaves the camera and cards in place. The chrome uses a stable translucent tint during camera movement. Panning translates the grid layer, and zoom updates its dot spacing. The minimap updates its viewport outline on a separate layer so camera motion can reuse the drawing of cards and connections. The home layout reserves space for the expanded sidebar at all times.
 

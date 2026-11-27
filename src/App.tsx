@@ -9,7 +9,7 @@ import { layoutCards, removeCards } from './organization'
 import { ancestorsOf, boardParents, rootBoards } from './boardHierarchy'
 import { loadWorkspace, restoreWorkspace, saveBoardCamera, saveWorkspace } from './storage'
 import { SearchDialog, ShortcutsDialog, WorkspaceDialog } from './ProductivityDialogs'
-import { readSnap, writeSnap } from './preferences'
+import { applyAppearance, readAppearance, readSnap, writeSnap } from './preferences'
 import { GlassSelect } from './GlassSelect'
 import { useVerticalMorph } from './verticalMorph'
 import { useSpringSurface } from './springSurface'
@@ -60,6 +60,8 @@ export default function App() {
   const [panel, setPanel] = useState<'search' | 'shortcuts' | 'settings'>()
   const [exportBoard, setExportBoard] = useState('')
   const readCurrentCamera = useRef<(() => Camera) | null>(null)
+  const [appearance, setAppearance] = useState(readAppearance)
+  useLayoutEffect(() => applyAppearance(appearance), [appearance])
   const [snapObjects, setSnapObjects] = useState(readSnap)
   const [jump, setJump] = useState<{ boardId: string; cardId: string; revision: number }>()
   const jumpRevision = useRef(0)
@@ -552,7 +554,7 @@ export default function App() {
     {panel === 'settings' && <Suspense fallback={<WorkspaceDialog title="Настройки Workspace" close={() => setPanel(undefined)}>
       <p className="workspace-dialog-note" role="status">Загружаем настройки…</p>
     </WorkspaceDialog>}>
-      <DataSettings close={() => setPanel(undefined)} snap={snapObjects} setSnap={changeSnap} snapshot={snapshot} restore={importBackup} />
+      <DataSettings close={() => setPanel(undefined)} appearance={appearance} setAppearance={setAppearance} snap={snapObjects} setSnap={changeSnap} snapshot={snapshot} restore={importBackup} />
     </Suspense>}
     {dialog && <BoardForm reference={dialog.type==='delete' && [...studio.ideas,...studio.projects].some(item => dialog.boards.some(board => board.id === item.boardId))} value={dialog} templates={availableTemplates} onClose={() => setDialog(undefined)} onSubmit={submitBoard} />}
   </div>
