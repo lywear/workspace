@@ -35,6 +35,7 @@ function MaterialImage({card}:{card:Card}) {
 export default function Studio({data,boards,active,go,openMaterial,commit,undo,redo,canUndo,canRedo}:Props) {
   const [view,setView]=useState<'projects'|'ideas'|'kanban'|'calendar'>('projects')
   const [selected,setSelected]=useState<string[]>([])
+  const [deleteIds,setDeleteIds]=useState<string[]>()
   const [context,setContext]=useState<{id:string;x:number;y:number;status?:boolean}>()
   const [box,setBox]=useState<{x:number;y:number;endX:number;endY:number}>()
   const boxStart=useRef<{x:number;y:number}|null>(null)
@@ -102,7 +103,7 @@ export default function Studio({data,boards,active,go,openMaterial,commit,undo,r
       choose={multi=>setSelected(old=>multi?(old.includes(entry.id)?old.filter(id=>id!==entry.id):[...old,entry.id]):[entry.id])}
       open={()=>p?select(p):setIdea(entry.id)} context={(x,y)=>{if(!selected.includes(entry.id))setSelected([entry.id]);setContext({id:entry.id,x,y})}}/>
   }
-  return <div className="studio" onPointerDown={e=>{if(e.button!==0 || !(e.target as HTMLElement).matches('.studio-card-grid'))return;boxStart.current={x:e.clientX,y:e.clientY};e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(boxStart.current)setBox({...boxStart.current,endX:e.clientX,endY:e.clientY})}} onPointerUp={e=>{if(!boxStart.current)return;const start=boxStart.current;boxStart.current=null;if(Math.abs(start.x-e.clientX)+Math.abs(start.y-e.clientY)>8){const left=Math.min(start.x,e.clientX),right=Math.max(start.x,e.clientX),top=Math.min(start.y,e.clientY),bottom=Math.max(start.y,e.clientY);setSelected([...e.currentTarget.querySelectorAll<HTMLElement>('[data-studio-card]')].filter(el=>{const r=el.getBoundingClientRect();return r.right>=left&&r.left<=right&&r.bottom>=top&&r.top<=bottom}).map(el=>el.dataset.studioCard!))}setBox(undefined)}} onKeyDown={e=>{
+  return <div className="studio" onContextMenu={e=>{if(!(e.target as Element).closest('input, textarea, [contenteditable], [data-studio-card]')) e.preventDefault()}} onPointerDown={e=>{if(e.button!==0 || e.pointerType!=='mouse' || !(e.target as HTMLElement).matches('.studio-card-grid'))return;e.preventDefault();boxStart.current={x:e.clientX,y:e.clientY};e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(boxStart.current)setBox({...boxStart.current,endX:e.clientX,endY:e.clientY})}} onPointerUp={e=>{if(!boxStart.current)return;const start=boxStart.current;boxStart.current=null;if(Math.abs(start.x-e.clientX)+Math.abs(start.y-e.clientY)>8){const left=Math.min(start.x,e.clientX),right=Math.max(start.x,e.clientX),top=Math.min(start.y,e.clientY),bottom=Math.max(start.y,e.clientY);setSelected([...e.currentTarget.querySelectorAll<HTMLElement>('[data-studio-card]')].filter(el=>{const r=el.getBoundingClientRect();return r.right>=left&&r.left<=right&&r.bottom>=top&&r.top<=bottom}).map(el=>el.dataset.studioCard!))}setBox(undefined)}} onKeyDown={e=>{
     if((e.ctrlKey||e.metaKey)&&e.code==='KeyZ'&&!(e.target as Element).closest('input,textarea,[contenteditable],dialog,[role=listbox]')) {
       e.preventDefault();if(e.shiftKey)redo();else undo()
     }
@@ -200,8 +201,9 @@ export default function Studio({data,boards,active,go,openMaterial,commit,undo,r
       {title:'Переименовать',action:()=>{const title=window.prompt('Название',picked.title)?.trim();if(title)commit({...data,projects:data.projects.map(p=>p.id===picked.id?{...p,title}:p),ideas:data.ideas.map(i=>i.id===picked.id?{...i,title}:i)})}},
       {title:'Дублировать',action:()=>duplicate(picked)},
       ...(contextProject?[{title:'Изменить статус',action:()=>setContext({...context!,status:true})}]:[]),
-      {title:'Удалить',danger:true,action:()=>{if(window.confirm('Удалить выбранные проекты и идеи? Доски материалов сохранятся.')){commit({...data,projects:data.projects.filter(p=>!selected.includes(p.id)),ideas:data.ideas.filter(i=>!selected.includes(i.id))});setSelected([])}}},
+      {title:'Удалить',danger:true,action:()=>setDeleteIds([...selected])},
     ]}/>
+    {deleteIds&&<DeleteStudioDialog close={()=>setDeleteIds(undefined)} remove={()=>{commit({...data,projects:data.projects.filter(p=>!deleteIds.includes(p.id)),ideas:data.ideas.filter(i=>!deleteIds.includes(i.id))});setSelected([]);setDeleteIds(undefined)}}/>}
     {create&&<CreateDialog kind={create} close={()=>setCreate(undefined)} create={(title,platform,format)=>{
       const {board,brief}=newBrief(title,platform)
       if(create==='idea'){commit({...data,ideas:[...data.ideas,brief]},board);setIdea(brief.id)}
@@ -219,6 +221,18 @@ function StudioCard({entry,project,cover,selected,choose,open,context}:{entry:Br
   <div className="studio-card-cover">{src&&cover?<CardImage className="studio-cover-image" source={src} alt="" view={cover.imageView} annotations={cover.imageAnnotations}/>:<FolderKanban size={28}/>}</div>
   <div className="studio-card-body"><strong>{entry.title}</strong><span>{project?labelOf(statuses,project.status):'Идея'}</span>{project&&<><progress value={done} max={total||1}/><small>Задачи: {done} / {total}</small></>}</div>
  </button>
+}
+
+function DeleteStudioDialog({close,remove}:{close:()=>void;remove:()=>void}) {
+ const [closing,setClosing]=useState(false)
+ const finish=useRef<()=>void>(close)
+ const dismiss=(action:()=>void)=>{if(closing)return;finish.current=action;setClosing(true)}
+ useEffect(()=>{if(!closing)return;const timer=window.setTimeout(()=>finish.current(),180);return ()=>window.clearTimeout(timer)},[closing])
+ return <WorkspaceDialog title="Удалить проекты и идеи?" className={`studio-delete-dialog${closing?' is-closing':''}`} close={()=>dismiss(close)}>
+  <div className="settings-content"><p>Выбранные проекты и идеи будут удалены. Доски материалов сохранятся.</p>
+   <footer className="backup-actions"><button type="button" className="button" data-initial-focus onClick={()=>dismiss(close)}>Отмена</button><button type="button" className="button danger" onClick={()=>dismiss(remove)}>Удалить</button></footer>
+  </div>
+ </WorkspaceDialog>
 }
 
 function StudioTabs({label,active,children}:{label:string;active:string;children:ReactNode}) {

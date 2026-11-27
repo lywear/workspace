@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import { AlignHorizontalJustifyCenter, ArrowDownToLine, ArrowUpToLine, Copy, CopyPlus, Download, Expand, FolderInput, Group, Lock, Maximize, Minus, Pencil, Plus, ScanLine, Trash2, X } from 'lucide-react'
 import { CanvasCard } from './Cards'
 import { canGroupSelection, cloneObjects, destination, groupCards, indexCards, isContainer, placeCards, removeCards, rootsOf, visibleCards, withDescendants, type Placement } from './organization'
@@ -64,7 +65,7 @@ type Props = {
   snapObjects: boolean; focusRequest?: { cardId: string; revision: number }
   boardDestinations: Board[]; transferCards: (ids: string[], destination: string, mode: TransferMode) => void
   cacheEmbed: (id: string, url: string | undefined, metadata: EmbedMetadata) => void
-  cameraReader: RefObject<(() => Camera) | null>; exportRequested: boolean; exportHandled: () => void
+  cameraReader: RefObject<(() => Camera) | null>; exportRequested: boolean; exportHandled: () => void; onExportClose?: () => void
   undo: () => void; redo: () => void; canUndo: boolean; canRedo: boolean
 }
 
@@ -78,7 +79,7 @@ function sameCamera(a: Camera, b: Camera) {
   return a.x === b.x && a.y === b.y && a.scale === b.scale
 }
 
-export default function Canvas({ board, boards, openBoard, initialCamera, apply, storeCamera, snapObjects, focusRequest, boardDestinations, transferCards, cacheEmbed, cameraReader, exportRequested, exportHandled, undo, redo, canUndo, canRedo }: Props) {
+export default function Canvas({ board, boards, openBoard, initialCamera, apply, storeCamera, snapObjects, focusRequest, boardDestinations, transferCards, cacheEmbed, cameraReader, exportRequested, exportHandled, onExportClose, undo, redo, canUndo, canRedo }: Props) {
   const surface = useRef<HTMLDivElement>(null)
   // The pre-0.4 transform started at the old rail (86, 58).
   const cameraRef = useRef<Camera>(initialCamera?.viewport === 'full' ? initialCamera : initialCamera
@@ -1120,11 +1121,11 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
     {pdf && <Suspense fallback={<MediaDialog title={pdf.file.name} close={() => setPdf(undefined)}><p className="media-status" role="status">Загружаем просмотр PDF…</p></MediaDialog>}>
       <PdfViewer file={pdf.file} initialFull={pdf.full} close={() => setPdf(undefined)} />
     </Suspense>}
-    {exportScope && world.current && <Suspense fallback={<WorkspaceDialog title="Экспорт" close={() => setExportScope(undefined)}>
+    {exportScope && world.current && (onExportClose ? createPortal(<Suspense fallback={<WorkspaceDialog title="Экспорт" close={() => { setExportScope(undefined); onExportClose?.() }}>
       <p className="workspace-dialog-note" role="status">Загружаем экспорт…</p>
     </WorkspaceDialog>}>
-      <ExportDialog board={board} cards={cardsForExport} world={world.current} selected={exportScope === 'selection'} close={() => setExportScope(undefined)} />
-    </Suspense>}
+      <ExportDialog board={board} cards={cardsForExport} world={world.current} selected={exportScope === 'selection'} close={() => { setExportScope(undefined); onExportClose?.() }} />
+    </Suspense>, document.body) : <Suspense fallback={<WorkspaceDialog title="Экспорт" close={() => setExportScope(undefined)}><p className="workspace-dialog-note" role="status">Загружаем экспорт…</p></WorkspaceDialog>}><ExportDialog board={board} cards={cardsForExport} world={world.current} selected={exportScope === 'selection'} close={() => setExportScope(undefined)} /></Suspense>)}
     {editor?.card.kind === 'document' && <DocumentEditor card={editor.card} save={draft => {
       finishEdit(editor, draft)
     }} cancel={() => {
