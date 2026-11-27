@@ -68,3 +68,7 @@ Right-click or Shift+F10 opens the object actions. A short Space press previews 
 ## Data management
 
 The board and selection menus export the visible arrangement as PNG or a single-page PDF. Capture the work in canvas coordinates and omit selection handles and controls. The application settings show local storage usage and provide the panel placement and snapping preferences. Workspace archives include the original media, document content, nested boards, connections, templates, shared note sources and saved cameras. Validate the archive and show its contents before restoring independent copies. Existing boards and preferences remain available. Applying the archive's preferences is optional.
+
+## Content Studio
+
+The Studio overview prioritizes current projects, upcoming publications and recent materials. The idea bank and production views share project filters. Status changes are available from the project as well as by dragging between Kanban columns. Project details contain script, storyboard, material and task tabs, with linked reference boards using the regular canvas. Calendar dates are optional.

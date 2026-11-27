@@ -14,9 +14,11 @@ import { readDockEdge, writeDockEdge } from './ToolSettingsDock'
 import { fromTemplate, saveTemplate, starterTemplates, type BoardTemplate } from './templates'
 import { contentMatches, resolveNotes, stripSharedContent, type NoteChange, type NoteContent, type SharedNotes } from './sharedNotes'
 import { applyTransfer, inboxId, prepareTransfer, transferableCards, type TransferMode, type TransferPatch } from './boardTransfer'
+import { emptyStudio, type StudioData } from './studio'
 import type { EmbedMetadata } from './embeds'
 import type { WorkspaceSnapshot } from './workspaceBackup'
 
+const Studio = lazy(() => import('./StudioView'))
 const DataSettings = lazy(() => import('./DataSettings'))
 
 const sections = [
@@ -28,11 +30,14 @@ const sections = [
   { id: 'library', title: 'Библиотека', icon: Archive, description: 'Место для полезных материалов и ссылок.' },
 ] as const
 type SourcePatch = { id: string; expected: NoteContent; restore: NoteContent }
+type StudioFrame = { data:StudioData; patch?:TransferPatch }
 type HistoryFrame = { board: Board; source?: SourcePatch; transfer?: TransferPatch }
 type History = { past: HistoryFrame[]; future: HistoryFrame[] }
 type BoardDialog = { type: 'create' } | { type: 'rename' | 'delete' | 'template'; board: Board }
 
 export default function App() {
+  const [studio, setStudio] = useState<StudioData>(emptyStudio)
+  const studioHistory = useRef<{past:StudioFrame[];future:StudioFrame[]}>({past:[],future:[]})
   const [boards, setBoards] = useState<Board[]>([])
   const [templates, setTemplates] = useState<BoardTemplate[]>([])
   const [sharedNotes, setSharedNotes] = useState<SharedNotes>({})
@@ -70,11 +75,12 @@ export default function App() {
   const latestBoard = useRef(rawById.get(active))
   latestBoard.current = rawById.get(active)
   const history = histories.current.get(active)
-  const validRoute = (id: string) => rawById.has(id) || sections.some(item => item.id === id)
+  const validRoute = (id: string) => rawById.has(id) || studio.projects.some(item => id==='studio:'+item.id) || sections.some(item => item.id === id)
   const previousRoute = route.entries.slice(0, Math.max(0, route.at)).map(validRoute).lastIndexOf(true)
   const nextRouteOffset = route.entries.slice(route.at + 1).findIndex(validRoute)
   const nextRoute = nextRouteOffset < 0 ? -1 : route.at + 1 + nextRouteOffset
-  const section = sections.find(item => item.id === active)
+  const studioOpen = active === 'studio' || active.startsWith('studio:')
+  const section = sections.find(item => item.id === (studioOpen ? 'studio' : active))
 
   useEffect(() => {
     if (loaded) return
@@ -82,6 +88,7 @@ export default function App() {
     loadWorkspace().then(workspace => {
       cameras.current = workspace.cameras
       setBoards(workspace.boards)
+      setStudio(workspace.studio ?? emptyStudio)
       setTemplates(workspace.templates ?? [])
       noteStore.current = workspace.sharedNotes ?? {}
       setSharedNotes(noteStore.current)
@@ -98,13 +105,13 @@ export default function App() {
     const version = ++lastSaved.current
     setSaveState('saving')
     const removed = [...removedBoards.current]
-    saveWorkspace({ boards, active, sharedNotes, templates }, removed).then(() => {
+    saveWorkspace({ boards, active, sharedNotes, templates, studio }, removed).then(() => {
       for (const id of removed) removedBoards.current.delete(id)
       if (lastSaved.current === version) setSaveState('saved')
     }).catch(() => {
       if (lastSaved.current === version) setSaveState('error')
     })
-  }, [boards, active, loaded, retry, sharedNotes, templates])
+  }, [boards, active, loaded, retry, sharedNotes, templates, studio])
 
   useEffect(() => {
     if (!boardMenu) {
@@ -152,7 +159,7 @@ export default function App() {
     const viewports = new Map(cameras.current)
     if (board && readCurrentCamera.current) viewports.set(board.id, readCurrentCamera.current())
     return {
-      workspace: { boards, active, sharedNotes: noteStore.current, templates }, cameras: viewports,
+      workspace: { boards, active, sharedNotes: noteStore.current, templates, studio }, cameras: viewports,
       preferences: { dock: readDockEdge(), snap: snapObjects },
     }
   }
@@ -165,12 +172,43 @@ export default function App() {
     noteStore.current = workspace.sharedNotes ?? {}
     setSharedNotes(noteStore.current)
     setTemplates(workspace.templates ?? [])
+    setStudio(workspace.studio ?? emptyStudio)
+    studioHistory.current = {past:[],future:[]}
     setBoards(workspace.boards)
     navigate(workspace.active)
     if (updatePreferences) {
       writeDockEdge(backup.preferences.dock)
       changeSnap(backup.preferences.snap)
     }
+  }
+
+  function commitStudio(next:StudioData, changedBoard?:Board) {
+    const stack=studioHistory.current
+    const existing=changedBoard&&rawById.get(changedBoard.id)
+    const patch=existing&&changedBoard ? {boardId:existing.id,cards:changedBoard.cards.filter(card=>!existing.cards.some(item=>item.id===card.id)),connections:[],remove:true} : undefined
+    stack.past=[...stack.past.slice(-79),{data:studio,patch}]
+    stack.future=[]
+    setStudio({...next})
+    if(changedBoard) {
+      const updated={...changedBoard,cards:stripSharedContent(changedBoard.cards)}
+      setBoards(current=>existing?current.map(item=>item.id===updated.id?updated:item):[...current,updated])
+    }
+  }
+
+  function restoreStudio(undo:boolean) {
+    const {past,future}=studioHistory.current
+    const next=(undo?past:future).pop()
+    if(!next)return
+    const patch=next.patch
+    ;(undo?future:past).push({data:studio,patch:patch&&{...patch,remove:!patch.remove}})
+    setStudio({...next.data})
+    if(patch)setBoards(current=>current.map(board=>board.id===patch.boardId?applyTransfer(board,patch):board))
+    if(active.startsWith('studio:')&&!next.data.projects.some(item=>active==='studio:'+item.id))navigate('studio')
+  }
+
+  function openMaterial(boardId:string,cardId:string) {
+    navigate(boardId)
+    setJump({boardId,cardId,revision:++jumpRevision.current})
   }
 
   function stepRoute(at: number) {
@@ -361,6 +399,7 @@ export default function App() {
       else setBoards(current => current.map(item => item.id === id ? { ...item, name, updated: Date.now() } : item))
     } else if (dialog?.type === 'delete') {
       const id = dialog.board.id
+      if ([...studio.ideas,...studio.projects].some(item=>item.boardId===id)) {setDialog(undefined);return}
       const parent = parents.get(id)
       if (parent) {
         apply(current => removeCards(current, current.cards.filter(card => card.boardId === id).map(card => card.id), ''), undefined, parent)
@@ -383,13 +422,13 @@ export default function App() {
   const status = cameraError ? 'error' : saveState
 
   return <div className={board ? 'shell board-open' : 'shell'}>
-    <FloatingSidebar active={board ? board.id === inboxId ? 'inbox' : 'sandbox' : active} menuOpen={boardMenu === 'sidebar'}>
+    <FloatingSidebar active={board ? board.id === inboxId ? 'inbox' : 'sandbox' : studioOpen ? 'studio' : active} menuOpen={boardMenu === 'sidebar'}>
         <div className="navigation">
           <h2 data-sidebar-label>Пространства</h2>
           <nav aria-label="Пространства">
             <div className="nav-highlight" data-morph-marker aria-hidden="true" />
             {sections.map(({ id, title, icon: Icon }) => <button key={id} title={title} aria-label={title} onClick={() => navigate(id)}
-              className={`nav-item${active === id || (id === 'sandbox' && board && board.id !== inboxId) || (id === 'inbox' && active === inboxId) ? ' nav-active' : ''}`} aria-current={active === id || id === 'inbox' && active === inboxId ? 'page' : undefined}>
+              className={`nav-item${active === id || id==='studio'&&studioOpen || (id === 'sandbox' && board && board.id !== inboxId) || (id === 'inbox' && active === inboxId) ? ' nav-active' : ''}`} aria-current={active === id || id === 'inbox' && active === inboxId ? 'page' : undefined}>
               <Icon size={17} strokeWidth={1.7} /><span data-sidebar-label>{title}</span>
             </button>)}
           </nav>
@@ -445,7 +484,7 @@ export default function App() {
               <button type="button" role="menuitemcheckbox" aria-checked={snapObjects} onClick={() => changeSnap(!snapObjects)}><span className="menu-check" aria-hidden="true">{snapObjects && <Check size={12} />}</span>Привязка объектов</button>
               <button onClick={() => { setDialog({ type: 'template', board }); setBoardMenu(false) }}><Layers3 size={16} /> Сохранить как шаблон</button>
               <button onClick={() => { setBoardMenu(false); setExportBoard(board.id) }}><Download size={16} /> Экспорт доски</button>
-              {board.id !== inboxId && <button className="danger-text" onClick={() => { setDialog({ type: 'delete', board }); setBoardMenu(false) }}><Trash2 size={16} /> Удалить доску</button>}
+              {board.id !== inboxId && ![...studio.ideas,...studio.projects].some(item=>item.boardId===board.id) && <button className="danger-text" onClick={() => { setDialog({ type: 'delete', board }); setBoardMenu(false) }}><Trash2 size={16} /> Удалить доску</button>}
             </div>
           </>}
         </div>
@@ -454,14 +493,17 @@ export default function App() {
         boardDestinations={viewBoards.filter(item => item.id !== board.id && (item.id === inboxId || !item.nested || parents.has(item.id) || item.nestedModified))} transferCards={transferCards}
         cacheEmbed={(id, url, metadata) => cacheEmbed(board.id, id, url, metadata)} cameraReader={readCurrentCamera} exportRequested={board.id === exportBoard} exportHandled={() => setExportBoard('')}
         undo={() => restore('undo')} redo={() => restore('redo')} canUndo={Boolean(history?.past.length)} canRedo={Boolean(history?.future.length)} />
-        : active === 'home' ? <Home boards={roots} navigate={navigate} create={() => setDialog({ type: 'create' })} />
+        : studioOpen && loaded ? <Suspense fallback={<p className="studio-empty" role="status">Загружаем студию…</p>}>
+          <Studio data={studio} boards={byId} active={active} go={navigate} openMaterial={openMaterial} commit={commitStudio}
+            canUndo={Boolean(studioHistory.current.past.length)} canRedo={Boolean(studioHistory.current.future.length)} undo={()=>restoreStudio(true)} redo={()=>restoreStudio(false)}/>
+        </Suspense> : active === 'home' ? <Home boards={roots} navigate={navigate} create={() => setDialog({ type: 'create' })} />
           : loaded && <div className="placeholder">
             <div className="space-icon">{section && <section.icon size={25} strokeWidth={1.5} />}</div>
             <h1>{section?.title}</h1><p>{section?.description}</p>
             {active === 'sandbox' ? <button className="button primary" onClick={() => setDialog({ type: 'create' })}><Plus size={16} /> Новая доска</button> : <span className="placeholder-tag">В разработке</span>}
           </div>}
     </main>
-    {panel === 'search' && <SearchDialog boards={viewBoards} close={() => setPanel(undefined)} open={(boardId, cardId) => {
+    {panel === 'search' && <SearchDialog studio={studio} boards={viewBoards} close={() => setPanel(undefined)} open={(boardId, cardId) => {
       setPanel(undefined)
       navigate(boardId)
       if (cardId) setJump({ boardId, cardId, revision: ++jumpRevision.current })

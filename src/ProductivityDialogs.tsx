@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowUpRight, FolderKanban, Keyboard, Search, X } from 'lucide-react'
 import type { Board, Card } from './model'
+import type { StudioData } from './studio'
 import { kindIcons } from './icons'
 
 export function WorkspaceDialog({ title, icon, close, className = '', children }: { title: string; icon?: ReactNode; close: () => void; className?: string; children: ReactNode }) {
@@ -20,7 +21,7 @@ export function WorkspaceDialog({ title, icon, close, className = '', children }
 type Result = { board: Board; card?: Card; title: string; body: string }
 const fold = (value: string) => value.normalize('NFKC').toLocaleLowerCase('ru').replaceAll('ё', 'е')
 
-export function SearchDialog({ boards, close, open }: { boards: Board[]; close: () => void; open: (boardId: string, cardId?: string) => void }) {
+export function SearchDialog({ boards, studio, close, open }: { boards: Board[]; studio?:StudioData; close: () => void; open: (boardId: string, cardId?: string) => void }) {
   const [query, setQuery] = useState('')
   const [position, setPosition] = useState(0)
   const [files, setFiles] = useState<Map<File, string>>()
@@ -41,7 +42,11 @@ export function SearchDialog({ boards, close, open }: { boards: Board[]; close: 
         card.attachment && files?.get(card.attachment), card.linkPreview?.description, card.embedMetadata?.author, card.embedMetadata?.description, card.embedMetadata?.language, card.url].filter(Boolean).join(' · ')
       return { board, card, title, body, searchable: fold(`${board.name} ${title} ${body}`) }
     }),
-  ]), [boards, files])
+  ]).concat((studio?.projects??[]).map(p=>{
+    const body=[p.description,p.category,p.tags,...Object.values(p.script).map(s=>s.body),...p.scenes.map(s=>s.title+' '+s.voice),...p.tasks.map(t=>t.text)].join(' ')
+    const board:Board={id:'studio:'+p.id,name:p.title,color:'#777',updated:0,cards:[],connections:[]}
+    return {board,title:p.title,body,searchable:fold(p.title+' '+body)}
+  })), [boards, files, studio])
   const words = fold(query.trim()).split(/\s+/).filter(Boolean)
   const results: Result[] = words.length
     ? items.filter(item => words.every(word => item.searchable.includes(word))).slice(0, 70)

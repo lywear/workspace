@@ -48,10 +48,17 @@ const board = z.object({
 })
 const template = z.object({ id, name: text, board, branches: z.array(board) })
 
+const brief = z.object({id,title:text,description:text,category:text,tags:text,platform:z.enum(['tiktok','youtube']),boardId:id})
+const studioSchema = z.object({ideas:z.array(brief),projects:z.array(brief.extend({
+  format:z.enum(['short','long','review','experiment']),status:z.enum(['idea','prep','shoot','edit','ready','published']),date:text,
+  script:z.partialRecord(z.enum(['hook','main','ending']),z.object({body:text,richText:rich.optional()})),
+  scenes:z.array(z.object({id,title:text,frame:text,voice:text,duration:z.number().nonnegative(),mediaId:id.optional()})),
+  tasks:z.array(z.object({id,text,done:z.boolean()})),
+}))})
 export const backupManifest = z.object({
   format: z.literal('workspace-backup'),
   version: z.literal(1),
-  workspace: z.object({ active: id, boards: z.array(board), templates: z.array(template).optional(), sharedNotes: z.record(id, note).optional() }),
+  workspace: z.object({ active: id, boards: z.array(board), templates: z.array(template).optional(), sharedNotes: z.record(id, note).optional(), studio:studioSchema.optional() }),
   media: z.array(z.object({ path: text.regex(/^media\/\d+$/), size: z.number().int().nonnegative(), type: text,
     sha256: text.regex(/^[a-f\d]{64}$/), name: text.optional(), modified: z.number().optional() })),
   cameras: z.array(z.tuple([id, camera])),

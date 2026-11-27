@@ -19,3 +19,16 @@ jobs:
       - run: npm ci
       - run: npm run check:paths
       - run: npm run build
+
+  firefox:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps firefox
+      - run: node scripts/firefox-smoke.mjs

@@ -22,6 +22,14 @@ The production build and Chromium scenarios passed, including lazy loading of of
 
 Chromium confirmed preview versus pan, the rail and popup position, keyboard and mouse context actions, transfers with stable IDs, undo/redo, favorites, Inbox and navigation through cards and boards. TypeScript/Vite build and path check passed.
 
+## Stage 3
+
+- Added Content Studio with project overview, idea bank, filters, production Kanban, and a monthly publication calendar. Four project templates supply format-specific checklists.
+- Projects reuse the rich-text editor for three script sections. Storyboard scenes can be reordered by drag or keyboard-accessible buttons, and reuse images and video from a linked reference board. Ideas preserve their materials when promoted to projects.
+- Studio has content undo/redo. Global search opens matching projects, and archives restore projects with remapped reference boards and their original media. Existing workspace records without studio data load with an empty studio.
+
+Chromium passed idea conversion, script editing, scene media and ordering, tasks, Kanban, calendar, global search, reference boards, reload, and archive recovery. The package and lockfile are set to 0.6.0. The Firefox smoke check runs in Linux CI because the local Firefox process could not start in the sandboxed graphics environment.
+
 # Workspace 0.5
 
 ## Plan
