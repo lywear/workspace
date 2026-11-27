@@ -4,7 +4,7 @@ import { newCard, safeUrl, uid, type Board, type Task } from './model'
 import { detectEmbed } from './embeds'
 import { fileKind } from './mediaTypes'
 
-export const platforms = [{value:'tiktok',label:'TikTok'},{value:'youtube',label:'YouTube'}] as const
+export const platforms = [{value:'tiktok',label:'TikTok'},{value:'youtube',label:'YouTube'}, ...['Instagram','Twitch','Telegram','VK'].map(label=>({value:label.toLowerCase(),label}))] as const
 export const statuses = () => [
   {value:'idea',label:t('ideas')},{value:'prep',label:t('preparation')},{value:'shoot',label:t('filming')},
   {value:'edit',label:t('editing')},{value:'ready',label:t('readyToPublish')},{value:'published',label:t('published')},
@@ -14,14 +14,20 @@ export const formats = () => [
   {value:'review',label:t('review')},{value:'experiment',label:t('technicalExperiment')},
 ] as const
 export const scriptParts = () => [{value:'hook',label:t('hook')},{value:'main',label:t('mainSection')},{value:'ending',label:t('ending')}] as const
-export type Platform = typeof platforms[number]['value']
+export type Platform = string
+export type CustomPlatform = { value:string; label:string; deleted?:boolean }
+export function studioPlatforms(data:StudioData):CustomPlatform[] {
+  const list:CustomPlatform[]=[...platforms,...data.platforms??[]]
+  for(const item of [...data.ideas,...data.projects]) if(!list.some(p=>p.value===item.platform)) list.push({value:item.platform,label:item.platform})
+  return list
+}
 export type Status = ReturnType<typeof statuses>[number]['value']
 export type Format = ReturnType<typeof formats>[number]['value']
 export type ScriptPart = ReturnType<typeof scriptParts>[number]['value']
 export type Brief = { id:string; title:string; description:string; category:string; tags:string; platform:Platform; boardId:string }
 export type Scene = { id:string; title:string; frame:string; voice:string; duration:number; mediaId?:string }
 export type Project = Brief & { format:Format; status:Status; date:string; script:Partial<Record<ScriptPart,{body:string; richText?:JSONContent}>>; scenes:Scene[]; tasks:Task[] }
-export type StudioData = { ideas:Brief[]; projects:Project[] }
+export type StudioData = { ideas:Brief[]; projects:Project[]; platforms?:CustomPlatform[] }
 export const emptyStudio: StudioData = {ideas:[],projects:[]}
 export const newScene = ():Scene => ({id:uid(),title:'',frame:'',voice:'',duration:5})
 

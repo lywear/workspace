@@ -62,7 +62,7 @@ export function CanvasCard({ card, selected, connecting, edit, nested, erasing, 
         if (onOpen) onOpen()
         else onEdit(fieldAt(event.target) ?? lastField.current)
       }} aria-label={title}>
-      {!card.art && <header className="card-kicker"><Icon size={14} /><span>{isContainer(card) && !edit ? card.title || kindLabel(card.kind) : kindLabel(card.kind)}</span>
+      {!card.art && card.kind !== 'embed' && <header className="card-kicker"><Icon size={14} /><span>{isContainer(card) && !edit ? card.title || kindLabel(card.kind) : kindLabel(card.kind)}</span>
         {card.linkedNoteId && <Link2 size={13} aria-label={t('linkedNote')} />}
         {card.locked && <Lock size={12} aria-label={t('positionLocked')} />}
         {isContainer(card) && childCount !== undefined && <small>{childCount}</small>}

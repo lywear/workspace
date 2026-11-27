@@ -312,7 +312,7 @@ export const en: Record<MessageKey, string> = {
   localStorage: "Local storage",
   localVideo: "Local video",
   lockPosition: "Lock position",
-  longYoutubeVideo: "Long YouTube video",
+  longYoutubeVideo: "Long video",
   mainColors: "Main colors",
   mainSection: "Main section",
   materialLink: "Material link",
@@ -596,4 +596,7 @@ export const en: Record<MessageKey, string> = {
   zoomOutHint: "Zoom out",
   zoomOutOnPdf: "Zoom out on PDF",
   zoomTo100: "Zoom to 100%",
+  managePlatforms: "Platforms",
+  platformName: "Platform name",
+  platformRemovalHint: "Removed platforms remain in existing projects and filters.",
 }

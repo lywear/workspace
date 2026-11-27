@@ -29,7 +29,7 @@ const providers: Match[] = [
       : undefined
     if (!id || !videoId.test(id)) return
     return { provider: 'youtube', title: t('youtubeVideo'),
-      player: `https://www.youtube-nocookie.com/embed/${id}?autoplay=0&playsinline=1`,
+      player: `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1&enablejsapi=1`,
       image: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
       endpoint: oembed('https://www.youtube.com/oembed?format=json&url=', `https://www.youtube.com/watch?v=${id}`) }
   },

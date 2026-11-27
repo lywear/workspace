@@ -16,9 +16,10 @@
   --accent-ink: #1e1e1e;
   --accent-hover: color-mix(in srgb, var(--accent), var(--text) 18%);
   --accent-wash: color-mix(in srgb, var(--accent) 18%, transparent);
-  --chrome-tint: #272727db;
-  --chrome-menu-tint: #262626f4;
-  --chrome-reflection: #ffffff13;
+  --chrome-blur: blur(10px) saturate(1.15);
+  --chrome-tint: #20202466;
+  --chrome-menu-tint: #242428a8;
+  --chrome-reflection: #ffffff0d;
   --chrome-rim: #ffffff23;
   --chrome-edge: #ffffff2c;
   --chrome-depth: #0005;
@@ -49,9 +50,9 @@
   --error-text: #9c263a;
   --accent: #43536d;
   --accent-ink: #fff;
-  --chrome-tint: #f8fafcda;
-  --chrome-menu-tint: #f6f8fbf5;
-  --chrome-reflection: #fffc;
+  --chrome-tint: #f8fafc66;
+  --chrome-menu-tint: #f6f8fbb8;
+  --chrome-reflection: #ffffff26;
   --chrome-rim: #ffffffe0;
   --chrome-edge: #5e6e8638;
   --chrome-depth: #28395322;
