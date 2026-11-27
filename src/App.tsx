@@ -55,6 +55,8 @@ export default function App() {
   const failedCameras = useRef(new Set<string>())
   const removedBoards = useRef(new Set<string>())
   const [boardMenu, setBoardMenu] = useState<'sidebar' | 'topbar' | false>(false)
+  const [menuBoardId, setMenuBoardId] = useState('')
+  const exportCameraReader = useRef<(() => Camera) | null>(null)
   const [dialog, setDialog] = useState<BoardDialog>()
   const [panel, setPanel] = useState<'search' | 'shortcuts' | 'settings'>()
   const [exportBoard, setExportBoard] = useState('')
@@ -74,6 +76,7 @@ export default function App() {
   const roots = useMemo(() => rootBoards(boards, parents).filter(item => item.id !== inboxId)
     .sort((a, b) => Number(Boolean(b.favorite)) - Number(Boolean(a.favorite))), [boards, parents])
   const board = byId.get(active)
+  const menuBoard = byId.get(menuBoardId)
   const ancestors = board ? ancestorsOf(board.id, parents) : []
   const latestBoard = useRef(rawById.get(active))
   latestBoard.current = rawById.get(active)
@@ -447,11 +450,11 @@ export default function App() {
               <button className="board-link" onClick={() => navigate(item.id)} title={item.name} aria-label={item.name} aria-current={active === item.id ? 'page' : undefined}>
                 {item.favorite ? <Star size={16} strokeWidth={1.65} fill='currentColor' /> : <FolderKanban size={16} strokeWidth={1.65} />}<span data-sidebar-label>{item.name}</span>
               </button>
-              <button className="icon-button board-more" aria-label={`Действия доски «${item.name}»`} title="Действия доски" aria-expanded={active === item.id && boardMenu === 'sidebar'} aria-controls="workspace-board-menu" onClick={event => {
+              <button className="icon-button board-more" aria-label={`Действия доски «${item.name}»`} title="Действия доски" aria-expanded={menuBoardId === item.id && boardMenu === 'sidebar'} aria-controls="workspace-board-menu" onClick={event => {
                 boardMenuTrigger.current = event.currentTarget
                 sidebarMenuTrigger.current = event.detail === 0 ? event.currentTarget : null
-                if (active !== item.id) navigate(item.id)
-                setBoardMenu(active !== item.id || boardMenu !== 'sidebar' ? 'sidebar' : false)
+                setMenuBoardId(item.id)
+                setBoardMenu(menuBoardId !== item.id || boardMenu !== 'sidebar' ? 'sidebar' : false)
               }}><Ellipsis size={16} /></button>
             </div>)}
           </nav>
@@ -482,16 +485,16 @@ export default function App() {
             <button className="icon-button" aria-label="Горячие клавиши" title="Горячие клавиши (?)" onClick={() => { setBoardMenu(false); setPanel('shortcuts') }}><Keyboard size={17} /></button>
             <button className="icon-button" aria-label="Настройки Workspace" title="Настройки Workspace" onClick={() => { setBoardMenu(false); setPanel('settings') }}><Settings2 size={17} /></button>
           </div>}
-          {board && <><span className="topbar-divider" /><button className="icon-button board-settings" aria-label="Меню доски" title="Меню доски" aria-expanded={Boolean(boardMenu)} onClick={event => { boardMenuTrigger.current = event.currentTarget; setBoardMenu(boardMenu ? false : 'topbar') }}><Ellipsis size={20} /></button></>}
-          {board && <>
+          {board && <><span className="topbar-divider" /><button className="icon-button board-settings" aria-label="Меню доски" title="Меню доски" aria-expanded={boardMenu === 'topbar'} onClick={event => { boardMenuTrigger.current = event.currentTarget; setMenuBoardId(board.id); setBoardMenu(boardMenu === 'topbar' ? false : 'topbar') }}><Ellipsis size={20} /></button></>}
+          {menuBoard && <>
             {boardMenu && <button className="dismiss-menu" aria-label="Закрыть меню доски" onClick={() => setBoardMenu(false)} />}
             <BoardMenu trigger={boardMenuTrigger} open={Boolean(boardMenu)}>
-              {board.id !== inboxId && <button ref={firstBoardAction} onClick={() => { setDialog({ type: 'rename', board }); setBoardMenu(false) }}><Pencil size={16} /> Переименовать</button>}
-              {board.id !== inboxId && <button onClick={() => toggleFavorite(board.id)}><Star size={16} /> {board.favorite ? 'Убрать из избранного' : 'Добавить в избранное'}</button>}
+              {menuBoard.id !== inboxId && <button ref={firstBoardAction} onClick={() => { setDialog({ type: 'rename', board: menuBoard }); setBoardMenu(false) }}><Pencil size={16} /> Переименовать</button>}
+              {menuBoard.id !== inboxId && <button onClick={() => toggleFavorite(menuBoard.id)}><Star size={16} /> {menuBoard.favorite ? 'Убрать из избранного' : 'Добавить в избранное'}</button>}
               <button type="button" role="menuitemcheckbox" aria-checked={snapObjects} onClick={() => changeSnap(!snapObjects)}><span className="menu-check" aria-hidden="true">{snapObjects && <Check size={12} />}</span>Привязка объектов</button>
-              <button onClick={() => { setDialog({ type: 'template', board }); setBoardMenu(false) }}><Layers3 size={16} /> Сохранить как шаблон</button>
-              <button onClick={() => { setBoardMenu(false); setExportBoard(board.id) }}><Download size={16} /> Экспорт доски</button>
-              {board.id !== inboxId && <button className="danger-text" onClick={() => { setDialog({ type: 'delete', board }); setBoardMenu(false) }}><Trash2 size={16} /> Удалить доску</button>}
+              <button onClick={() => { setDialog({ type: 'template', board: menuBoard }); setBoardMenu(false) }}><Layers3 size={16} /> Сохранить как шаблон</button>
+              <button onClick={() => { setBoardMenu(false); setExportBoard(menuBoard.id) }}><Download size={16} /> Экспорт доски</button>
+              {menuBoard.id !== inboxId && <button className="danger-text" onClick={() => { setDialog({ type: 'delete', board: menuBoard }); setBoardMenu(false) }}><Trash2 size={16} /> Удалить доску</button>}
             </BoardMenu>
           </>}
         </div>
@@ -510,6 +513,11 @@ export default function App() {
             {active === 'sandbox' ? <button className="button primary" onClick={() => setDialog({ type: 'create' })}><Plus size={16} /> Новая доска</button> : <span className="placeholder-tag">В разработке</span>}
           </div>}
     </main>
+    {exportBoard && exportBoard !== active && byId.get(exportBoard) && <div className="background-export" aria-hidden="true">
+      <Canvas key={exportBoard} board={byId.get(exportBoard)!} boards={byId} openBoard={()=>{}} initialCamera={cameras.current.get(exportBoard)} snapObjects={snapObjects} apply={()=>{}} storeCamera={()=>{}}
+        boardDestinations={[]} transferCards={()=>{}} cacheEmbed={()=>{}} cameraReader={exportCameraReader} exportRequested exportHandled={()=>{}} onExportClose={()=>setExportBoard('')}
+        undo={()=>{}} redo={()=>{}} canUndo={false} canRedo={false}/>
+    </div>}
     {panel === 'search' && <SearchDialog studio={studio} boards={viewBoards} close={() => setPanel(undefined)} open={(boardId, cardId) => {
       setPanel(undefined)
       navigate(boardId)

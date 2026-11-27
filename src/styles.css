@@ -865,3 +865,20 @@ main { min-width: 0; display: flex; flex-direction: column; height: 100%; }
 .studio-frame { display: grid; place-items: center; aspect-ratio: 16 / 9; margin-top: 12px; border-radius: 8px; background: #171717; color: #999; font-size: 12px; overflow: hidden; }
 .studio-frame .studio-scene-image, .studio-frame .video-player { width: 100%; height: 100%; margin: 0; }
 .board-menu button { white-space: normal; }
+.create-menu { scrollbar-width: thin; scrollbar-color: #777 transparent; }
+.create-menu::-webkit-scrollbar { width: 6px; }
+.create-menu::-webkit-scrollbar-thumb { background: #777; border-radius: 6px; }
+.studio-card-grid { user-select: none; }
+.background-export { position: fixed; left: -20000px; top: 0; width: 1200px; height: 800px; pointer-events: none; }
+.background-export > .canvas { width: 100%; height: 100%; }
+.studio-delete-dialog { background: #292929e8; border: 1px solid #ffffff35; border-radius: 19px; backdrop-filter: blur(18px) saturate(.9); animation: studio-confirm-in 180ms ease-out both; }
+.studio-delete-dialog::backdrop { background: #000a; backdrop-filter: blur(3px); animation: studio-backdrop-in 180ms ease-out both; }
+.studio-delete-dialog.is-closing { animation: studio-confirm-out 180ms ease-in both; }
+.studio-delete-dialog.is-closing::backdrop { animation: studio-backdrop-out 180ms ease-in both; }
+@keyframes studio-confirm-in { from { opacity: 0; transform: translateY(8px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes studio-confirm-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(6px) scale(.98); } }
+@keyframes studio-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes studio-backdrop-out { from { opacity: 1; } to { opacity: 0; } }
+.tool-settings[data-edge="left"] { display: flex; flex-direction: column; align-items: center; width: 150px; padding: 7px 9px 10px; gap: 7px; border-radius: 19px; overflow-y: auto; scrollbar-width: thin; }
+.tool-settings[data-edge="left"] .art-controls { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 10px; }
+.tool-settings[data-edge="left"] .art-controls .glass-select { width: 100%; }

@@ -69,9 +69,9 @@ export function ToolSettingsDock({ dock, children }: { dock: RefObject<HTMLDivEl
       const right = besideNavigation ? leftOfNavigation : viewport.width - inset
       const bottomAnchor = besideNavigation ? toolBox.top : Math.min(toolBox.top, navBox.top)
       const safeLeft = edge === 'top' ? 256 : inset
-      const maximum = edge === 'left' ? 172 : Math.max(110, right - safeLeft)
+      const maximum = edge === 'left' ? 150 : Math.max(110, right - safeLeft)
       panel.style.maxWidth = `${maximum}px`
-      panel.style.maxHeight = `${Math.max(66, viewport.height - (edge === 'left' ? 350 : 110))}px`
+      panel.style.maxHeight = `${Math.max(66, viewport.height - (edge === 'left' ? 220 : 110))}px`
       const width = panel.offsetWidth
       const height = panel.offsetHeight
       const reserve = edge === 'left' ? height + spacing : narrow ? height + viewport.bottom - bottomAnchor + spacing : 0
