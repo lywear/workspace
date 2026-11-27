@@ -6,6 +6,26 @@ import type { BoardTemplate } from './templates'
 import type { StudioData } from './studio'
 
 export type Workspace = { boards: Board[]; active: string; sharedNotes?: SharedNotes; templates?: BoardTemplate[]; studio?: StudioData }
+const legacyInboxId = 'workspace-inbox'
+
+export function migrateSpaces(workspace: Workspace & { cameras: Map<string, Camera> }) {
+  const inbox = workspace.boards.find(board => board.id === legacyInboxId)
+  const removeInbox = inbox && !inbox.formerInbox && !inbox.cards.length && !inbox.connections.length &&
+    !inbox.releasedBoardIds?.length &&
+    !workspace.boards.some(board => board.cards.some(card => card.boardId === inbox.id) || board.releasedBoardIds?.includes(inbox.id)) &&
+    ![...(workspace.studio?.ideas ?? []), ...(workspace.studio?.projects ?? [])].some(item => item.boardId === inbox.id)
+  const boards = inbox && !inbox.formerInbox
+    ? workspace.boards.flatMap(board => board !== inbox ? [board] : removeInbox ? [] : [{ ...board, formerInbox: true }])
+    : workspace.boards
+  const cameras = workspace.cameras
+  if (removeInbox) cameras.delete(legacyInboxId)
+  const active = workspace.active === 'inbox' ? legacyInboxId : workspace.active
+  return {
+    ...workspace, boards, cameras,
+    active: active === 'library' || (active === legacyInboxId && (!inbox || removeInbox)) ? 'home' : active,
+  }
+}
+
 const workspaceKey = 'local'
 const cameraKey = (id: string) => `camera:${id}`
 let dbPromise: Promise<IDBDatabase> | undefined
@@ -43,7 +63,7 @@ export async function loadWorkspace(): Promise<Workspace & { cameras: Map<string
       Promise.all(workspace.boards.map(async board => {
         const camera: Camera | undefined = await read(store.get(cameraKey(board.id))) ?? board.camera
         if (camera) cameras.set(board.id, camera)
-      })).then(() => resolve({ ...workspace, cameras }), reject)
+      })).then(() => resolve(migrateSpaces({ ...workspace, cameras })), reject)
     }
   })
 }

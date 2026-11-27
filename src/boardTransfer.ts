@@ -3,7 +3,6 @@ import { uid } from './model'
 import { bounds } from './geometry'
 import { isContainer, removeCards, rootsOf } from './organization'
 
-export const inboxId = 'workspace-inbox'
 export type TransferMode = 'copy' | 'move'
 export type TransferPatch = { boardId: string; cards: Card[]; connections: Connection[]; remove: boolean }
 

@@ -36,7 +36,7 @@ export default function Studio({data,boards,active,go,openMaterial,commit,undo,r
   const [view,setView]=useState<'projects'|'ideas'|'kanban'|'calendar'>('projects')
   const [selected,setSelected]=useState<string[]>([])
   const [deleteIds,setDeleteIds]=useState<string[]>()
-  const [context,setContext]=useState<{id:string;x:number;y:number;status?:boolean}>()
+  const [context,setContext]=useState<{ id?: string; x: number; y: number; status?: boolean; create?: 'project' | 'idea' }>()
   const [box,setBox]=useState<{x:number;y:number;endX:number;endY:number}>()
   const boxStart=useRef<{x:number;y:number}|null>(null)
   const [query,setQuery]=useState('')
@@ -103,7 +103,13 @@ export default function Studio({data,boards,active,go,openMaterial,commit,undo,r
       choose={multi=>setSelected(old=>multi?(old.includes(entry.id)?old.filter(id=>id!==entry.id):[...old,entry.id]):[entry.id])}
       open={()=>p?select(p):setIdea(entry.id)} context={(x,y)=>{if(!selected.includes(entry.id))setSelected([entry.id]);setContext({id:entry.id,x,y})}}/>
   }
-  return <div className="studio" onContextMenu={e=>{if(!(e.target as Element).closest('input, textarea, [contenteditable], [data-studio-card]')) e.preventDefault()}} onPointerDown={e=>{if(e.button!==0 || e.pointerType!=='mouse' || !(e.target as HTMLElement).matches('.studio-card-grid'))return;e.preventDefault();boxStart.current={x:e.clientX,y:e.clientY};e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(boxStart.current)setBox({...boxStart.current,endX:e.clientX,endY:e.clientY})}} onPointerUp={e=>{if(!boxStart.current)return;const start=boxStart.current;boxStart.current=null;if(Math.abs(start.x-e.clientX)+Math.abs(start.y-e.clientY)>8){const left=Math.min(start.x,e.clientX),right=Math.max(start.x,e.clientX),top=Math.min(start.y,e.clientY),bottom=Math.max(start.y,e.clientY);setSelected([...e.currentTarget.querySelectorAll<HTMLElement>('[data-studio-card]')].filter(el=>{const r=el.getBoundingClientRect();return r.right>=left&&r.left<=right&&r.bottom>=top&&r.top<=bottom}).map(el=>el.dataset.studioCard!))}setBox(undefined)}} onKeyDown={e=>{
+  return <div className="studio" onContextMenu={event => {
+    if (event.defaultPrevented || item || (view !== 'projects' && view !== 'ideas') ||
+      !(event.target instanceof Element) || event.target.closest('button, input, textarea, [contenteditable], [data-overlay], form')) return
+    event.preventDefault()
+    setSelected([])
+    setContext({ x: event.clientX, y: event.clientY, create: view === 'ideas' ? 'idea' : 'project' })
+  }} onPointerDown={e=>{if(e.button!==0 || e.pointerType!=='mouse' || !(e.target as HTMLElement).matches('.studio-card-grid'))return;e.preventDefault();boxStart.current={x:e.clientX,y:e.clientY};e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(boxStart.current)setBox({...boxStart.current,endX:e.clientX,endY:e.clientY})}} onPointerUp={e=>{if(!boxStart.current)return;const start=boxStart.current;boxStart.current=null;if(Math.abs(start.x-e.clientX)+Math.abs(start.y-e.clientY)>8){const left=Math.min(start.x,e.clientX),right=Math.max(start.x,e.clientX),top=Math.min(start.y,e.clientY),bottom=Math.max(start.y,e.clientY);setSelected([...e.currentTarget.querySelectorAll<HTMLElement>('[data-studio-card]')].filter(el=>{const r=el.getBoundingClientRect();return r.right>=left&&r.left<=right&&r.bottom>=top&&r.top<=bottom}).map(el=>el.dataset.studioCard!))}setBox(undefined)}} onKeyDown={e=>{
     if((e.ctrlKey||e.metaKey)&&e.code==='KeyZ'&&!(e.target as Element).closest('input,textarea,[contenteditable],dialog,[role=listbox]')) {
       e.preventDefault();if(e.shiftKey)redo();else undo()
     }
@@ -195,8 +201,12 @@ export default function Studio({data,boards,active,go,openMaterial,commit,undo,r
         {project.tasks.map(task=><div className="studio-task" key={task.id}><label><input type="checkbox" checked={task.done} onChange={()=>updateProject(project.id,{tasks:project.tasks.map(t=>t.id===task.id?{...t,done:!t.done}:t)})}/>{task.text}</label>
           <button className="icon-button" aria-label={'Удалить задачу '+task.text} onClick={()=>updateProject(project.id,{tasks:project.tasks.filter(t=>t.id!==task.id)})}><X size={15}/></button></div>)}</section>}
     </>}
-    {box&&<div className="studio-selection-box" style={{left:Math.min(box.x,box.endX),top:Math.min(box.y,box.endY),width:Math.abs(box.endX-box.x),height:Math.abs(box.endY-box.y)}}/>}
-    <ObjectMenu position={context} close={()=>setContext(undefined)} actions={!picked?[]:context?.status&&contextProject?statuses.map(option=>({title:option.label,action:()=>commit({...data,projects:data.projects.map(p=>selected.includes(p.id)?{...p,status:option.value}:p)})})):[
+    {box&&<div className="selection-box" style={{left:Math.min(box.x,box.endX),top:Math.min(box.y,box.endY),width:Math.abs(box.endX-box.x),height:Math.abs(box.endY-box.y)}}/>}
+    <ObjectMenu position={context} close={()=>setContext(undefined)} actions={context?.create ? [{
+      title: context.create === 'idea' ? 'Создать идею' : 'Создать проект',
+      icon: <Plus size={16} />,
+      action: () => setCreate(context.create),
+    }] : !picked ? [] :context?.status&&contextProject?statuses.map(option=>({title:option.label,action:()=>commit({...data,projects:data.projects.map(p=>selected.includes(p.id)?{...p,status:option.value}:p)})})):[
       {title:'Открыть',action:()=>contextProject?select(contextProject):setIdea(picked.id)},
       {title:'Переименовать',action:()=>{const title=window.prompt('Название',picked.title)?.trim();if(title)commit({...data,projects:data.projects.map(p=>p.id===picked.id?{...p,title}:p),ideas:data.ideas.map(i=>i.id===picked.id?{...i,title}:i)})}},
       {title:'Дублировать',action:()=>duplicate(picked)},
