@@ -1,21 +1,25 @@
 import { t } from './language'
 import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from 'react'
-import { Grip, PanelLeft, PanelTop, PanelBottom } from 'lucide-react'
+import { Grip, PanelRight, PanelTop, PanelBottom } from 'lucide-react'
 import { clamp, snap, spring, springLoop } from './spring'
 
-export type DockEdge = 'bottom' | 'top' | 'left'
+export type DockEdge = 'bottom' | 'top' | 'right'
 const key = 'workspace:tool-settings-dock'
 const dockChange = 'workspace:tool-dock-changed'
 export const dockEdges = [
   { edge: 'bottom', label: 'aboveTheDock', Icon: PanelBottom },
   { edge: 'top', label: 'belowTheTopBar', Icon: PanelTop },
-  { edge: 'left', label: 'belowTheSidebar', Icon: PanelLeft },
+  { edge: 'right', label: 'right', Icon: PanelRight },
 ] as const
 
 export function readDockEdge(): DockEdge {
   try {
     const edge = localStorage.getItem(key)
-    if (edge === 'top' || edge === 'left') return edge
+    if (edge === 'left') {
+      try { localStorage.setItem(key, 'right') } catch { /* Retain the migrated value for this session. */ }
+      return 'right'
+    }
+    if (edge === 'top' || edge === 'right') return edge
   } catch { /* Keep the default when local preferences are unavailable. */ }
   return 'bottom'
 }
@@ -53,8 +57,8 @@ export function ToolSettingsDock({ dock, children }: { dock: RefObject<HTMLDivEl
     const motion = springLoop(() => [x, y], paint)
     const spacing = 8
     const inset = 12
-    const canDockLeft = () => canvas.clientHeight >= 555 && canvas.clientWidth >= 480
-    const effective = (edge: DockEdge) => edge === 'left' && !canDockLeft() || edge === 'top' && canvas.clientWidth < 510 ? 'bottom' : edge
+    const canDockRight = () => canvas.clientHeight >= 555 && canvas.clientWidth >= 480
+    const effective = (edge: DockEdge) => edge === 'right' && !canDockRight() || edge === 'top' && canvas.clientWidth < 510 ? 'bottom' : edge
 
     function place(request: DockEdge) {
       if (drag.current?.moved) return
@@ -70,17 +74,16 @@ export function ToolSettingsDock({ dock, children }: { dock: RefObject<HTMLDivEl
       const right = besideNavigation ? leftOfNavigation : viewport.width - inset
       const bottomAnchor = besideNavigation ? toolBox.top : Math.min(toolBox.top, navBox.top)
       const safeLeft = edge === 'top' ? 256 : inset
-      panel.style.maxWidth = edge === 'left' ? '' : `${Math.max(110, right - safeLeft)}px`
-      panel.style.maxHeight = `${Math.max(66, viewport.height - (edge === 'left' ? 220 : 110))}px`
+      panel.style.maxWidth = edge === 'right' ? '' : `${Math.max(110, right - safeLeft)}px`
+      panel.style.maxHeight = `${Math.max(66, viewport.height - (edge === 'right' ? 220 : 110))}px`
       const width = panel.offsetWidth
       const height = panel.offsetHeight
-      const reserve = edge === 'left' ? height + spacing : narrow ? height + viewport.bottom - bottomAnchor + spacing : 0
+      const reserve = narrow && edge === 'bottom' ? height + viewport.bottom - bottomAnchor + spacing : 0
       const reserveText = `${reserve}px`
       if (shell.style.getPropertyValue('--tool-settings-reserve') !== reserveText) shell.style.setProperty('--tool-settings-reserve', reserveText)
-      if (edge === 'left') {
-        const side = sidebar.getBoundingClientRect()
-        x.t = side.left - viewport.left
-        y.t = Math.min(side.bottom - viewport.top + spacing, viewport.height - height - inset)
+      if (edge === 'right') {
+        x.t = viewport.width - width - inset
+        y.t = Math.max(inset, (viewport.height - height) / 2)
       } else {
         x.t = clamp((viewport.width - width) / 2, safeLeft, Math.max(safeLeft, right - width))
         y.t = edge === 'top' ? barBox.bottom - viewport.top + spacing : Math.max(inset, bottomAnchor - viewport.top - height - spacing)
@@ -100,7 +103,7 @@ export function ToolSettingsDock({ dock, children }: { dock: RefObject<HTMLDivEl
       const viewport = canvas.getBoundingClientRect()
       const px = clientX - viewport.left
       const py = clientY - viewport.top
-      if (canDockLeft() && px < Math.min(255, viewport.width * .3) && py > 108 && py < viewport.height - 98) return 'left'
+      if (canDockRight() && px > viewport.width - Math.min(255, viewport.width * .3) && py > 108 && py < viewport.height - 98) return 'right'
       return effective(py < viewport.height / 2 ? 'top' : 'bottom')
     }
     const observer = new ResizeObserver(update)
@@ -171,8 +174,8 @@ export function ToolSettingsDock({ dock, children }: { dock: RefObject<HTMLDivEl
         onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={event => finish(event, true)} onLostPointerCapture={event => finish(event, true)}
         onClick={() => {
           if (skipClick.current) { skipClick.current = false; return }
-          const allowLeft = window.innerHeight >= 555 && window.innerWidth >= 480
-          const choices = (allowLeft ? ['bottom', 'top', 'left'] : window.innerWidth >= 510 ? ['bottom', 'top'] : ['bottom']) as DockEdge[]
+          const allowRight = window.innerHeight >= 555 && window.innerWidth >= 480
+          const choices = (allowRight ? ['bottom', 'top', 'right'] : window.innerWidth >= 510 ? ['bottom', 'top'] : ['bottom']) as DockEdge[]
           choose(choices[(choices.indexOf(preferred) + 1) % choices.length])
         }}><Grip size={16} /></button>
       {children}

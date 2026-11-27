@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { isWidgetKind } from './widgets'
+import { widgetSchema } from './widgetSchema'
 import { kinds, type Kind } from './model'
 import { accents, themes } from './preferences'
 import { languages } from './language'
@@ -38,11 +40,12 @@ const card = note.extend({
   linkPreview: z.object({ title: text.optional(), description: text.optional(), image: text.optional(), site: text.optional() }).optional(),
   embedMetadata: z.object({ title: text.optional(), author: text.optional(), description: text.optional(), image: text.optional(),
     language: text.optional(), stars: z.number().int().nonnegative().optional() }).optional(),
+  widget: widgetSchema.optional(),
   art: artwork.optional(), swatches: z.array(rgba).optional(),
   tasks: z.array(z.object({ id, text, done: z.boolean() })).optional(),
   table: z.object({ columns: z.array(z.object({ id, width: z.number().positive() })).min(1),
     rows: z.array(z.object({ id, cells: z.record(id, text) })).min(1) }).optional(),
-})
+}).refine(value => !isWidgetKind(value.kind) || value.widget?.type === value.kind, { message: 'Widget data must match card kind' })
 const board = z.object({
   id, name: text, color: text, updated: z.number(), nested: z.boolean().optional(), nestedModified: z.boolean().optional(), favorite: z.boolean().optional(), formerInbox: z.boolean().optional(),
   cards: z.array(card), connections: z.array(z.object({ id, from: id, to: id, fromSide: side.optional(), toSide: side.optional() })),
@@ -66,5 +69,5 @@ export const backupManifest = z.object({
   media: z.array(z.object({ path: text.regex(/^media\/\d+$/), size: z.number().int().nonnegative(), type: text,
     sha256: text.regex(/^[a-f\d]{64}$/), name: text.optional(), modified: z.number().optional() })),
   cameras: z.array(z.tuple([id, camera])),
-  preferences: z.object({ dock: z.enum(['bottom', 'top', 'left']), snap: z.boolean(), appearance: z.object({ theme: z.enum(themes), accent: z.enum(accents) }).optional(), language: z.enum(languages).optional() }),
+  preferences: z.object({ dock: z.enum(['bottom', 'top', 'left', 'right']).transform(edge => edge === 'left' ? 'right' as const : edge), snap: z.boolean(), appearance: z.object({ theme: z.enum(themes), accent: z.enum(accents) }).optional(), language: z.enum(languages).optional() }),
 })

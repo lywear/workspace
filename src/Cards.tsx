@@ -1,3 +1,5 @@
+import { WidgetCard } from './WidgetCard'
+import { isWidgetKind, type WidgetData } from './widgets'
 import { t } from './language'
 import { useRef, type PointerEvent } from 'react'
 import { ArrowUpRight, Check, ChevronDown, ChevronRight, Expand, ImagePlus, Link2, Lock } from 'lucide-react'
@@ -22,8 +24,10 @@ function fieldAt(target: EventTarget) {
     : undefined
 }
 
-export function CanvasCard({ card, selected, connecting, edit, nested, erasing, childCount, onToggle, onOpen, onPdf, onEmbed, cacheEmbed, onPointer, onResize, onEdit, onCheck }: {
+export function CanvasCard({ card, cards, onWidgetChange, selected, connecting, edit, nested, erasing, childCount, onToggle, onOpen, onPdf, onEmbed, cacheEmbed, onPointer, onResize, onEdit, onCheck }: {
   card: Card
+  cards: readonly Card[]
+  onWidgetChange: (data: WidgetData) => void
   selected: boolean
   connecting: boolean
   edit?: InlineEdit
@@ -62,7 +66,7 @@ export function CanvasCard({ card, selected, connecting, edit, nested, erasing, 
         if (onOpen) onOpen()
         else onEdit(fieldAt(event.target) ?? lastField.current)
       }} aria-label={title}>
-      {!card.art && card.kind !== 'embed' && <header className="card-kicker"><Icon size={14} /><span>{isContainer(card) && !edit ? card.title || kindLabel(card.kind) : kindLabel(card.kind)}</span>
+      {!card.art && card.kind !== 'embed' && <header className="card-kicker"><Icon size={14} /><span>{(isContainer(card) || isWidgetKind(card.kind)) && !edit ? card.title || kindLabel(card.kind) : kindLabel(card.kind)}</span>
         {card.linkedNoteId && <Link2 size={13} aria-label={t('linkedNote')} />}
         {card.locked && <Lock size={12} aria-label={t('positionLocked')} />}
         {isContainer(card) && childCount !== undefined && <small>{childCount}</small>}
@@ -72,7 +76,7 @@ export function CanvasCard({ card, selected, connecting, edit, nested, erasing, 
       {card.art ? <Graphic card={card} /> : edit ? <InlineCardEditor card={card} edit={edit} /> : nested ? <>
         <BoardPreview board={nested} />
         <div className="nested-title"><h2>{nested.name}</h2><span>{nested.cards.length}</span></div>
-      </> : card.kind === 'palette' ? <PaletteCard card={card} /> : card.kind === 'embed' ? <SmartEmbed key={card.url} card={card} open={onEmbed} cache={cacheEmbed} /> : !isContainer(card) && <>
+      </> : isWidgetKind(card.kind) ? <WidgetCard card={card} cards={cards} onChange={onWidgetChange} /> : card.kind === 'palette' ? <PaletteCard card={card} /> : card.kind === 'embed' ? <SmartEmbed key={card.url} card={card} open={onEmbed} cache={cacheEmbed} /> : !isContainer(card) && <>
         {card.kind === 'image' && (source
           ? <CardImage className="card-media" source={source} annotations={card.imageAnnotations} view={card.imageView} alt={card.title || t('imageOnBoard')} />
           : <div className="card-media image-empty"><ImagePlus size={27} /></div>)}

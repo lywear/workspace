@@ -3,6 +3,7 @@ import { strFromU8, strToU8, unzip, zip } from 'fflate'
 import { backupManifest } from './backupSchema'
 import type { Board, Camera, Card } from './model'
 import { uid } from './model'
+import { remapWidget } from './widgets'
 import { isContainer } from './organization'
 import type { SharedNotes } from './sharedNotes'
 import { emptyStudio, studioPlatforms, type StudioData } from './studio'
@@ -205,16 +206,22 @@ export function mergeBackup(current: Workspace, saved: WorkspaceSnapshot) {
   const noteIds = remap(Object.keys(previous), Object.keys(notes))
   const templateIds = remap((current.templates ?? []).map(item => item.id), (saved.workspace.templates ?? []).map(item => item.id))
   const welcomeId = current.boards.some(board => board.welcome) ? undefined : saved.workspace.boards.find(board => board.welcome)?.id
-  const boards = saved.workspace.boards.map(board => ({
-    ...board, id: boardIds.get(board.id)!,
-    welcome: board.id === welcomeId ? true as const : undefined,
-    trash: board.trash && { ...board.trash, root: boardIds.get(board.trash.root)! },
-    releasedBoardIds: board.releasedBoardIds?.flatMap(id => boardIds.has(id) ? [boardIds.get(id)!] : []),
-    cards: board.cards.map(card => ({
-      ...card, boardId: card.boardId ? boardIds.get(card.boardId) : undefined,
-      linkedNoteId: card.linkedNoteId ? noteIds.get(card.linkedNoteId) : undefined,
-    })),
-  }))
+  const boards = saved.workspace.boards.map(board => {
+    const cardIds = new Map(board.cards.map(card => [card.id, uid()]))
+    return {
+      ...board, id: boardIds.get(board.id)!,
+      welcome: board.id === welcomeId ? true as const : undefined,
+      trash: board.trash && { ...board.trash, root: boardIds.get(board.trash.root)! },
+      releasedBoardIds: board.releasedBoardIds?.flatMap(id => boardIds.has(id) ? [boardIds.get(id)!] : []),
+      cards: board.cards.map(card => ({
+        ...card, id: cardIds.get(card.id)!, parentId: card.parentId ? cardIds.get(card.parentId) : undefined,
+        widget: remapWidget(card.widget, cardIds),
+        boardId: card.boardId ? boardIds.get(card.boardId) : undefined,
+        linkedNoteId: card.linkedNoteId ? noteIds.get(card.linkedNoteId) : undefined,
+      })),
+      connections: board.connections.map(edge => ({ ...edge, id: uid(), from: cardIds.get(edge.from)!, to: cardIds.get(edge.to)! })),
+    }
+  })
   const importedCameras = new Map([...saved.cameras].map(([id, camera]) => [boardIds.get(id)!, camera]))
   const previousStudio=current.studio??emptyStudio
   const sourceStudio=saved.workspace.studio??emptyStudio

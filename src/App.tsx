@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Boxes, Check, ChevronRight, CircleCheck, CircleAlert, Clapperboard, Download, Ellipsis, FolderKanban, GraduationCap, House, Keyboard, Layers3, LoaderCircle, Pencil, Plus, Search, Settings2, Star, RotateCcw, Trash2, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Boxes, Check, ChevronRight, CircleCheck, CircleAlert, Clapperboard, Download, Ellipsis, FolderKanban, House, Keyboard, Layers3, LoaderCircle, Pencil, Plus, Search, Settings2, Star, RotateCcw, Trash2, X } from 'lucide-react'
 import Canvas from './Canvas'
 import { ObjectMenu, type ObjectAction } from './ObjectMenu'
 import { BoardPreview } from './BoardPreview'
@@ -30,7 +30,6 @@ const DataSettings = lazy(() => import('./DataSettings'))
 const getSections = () => [
   { id: 'home', title: t('home'), icon: House, description: '' },
   { id: 'studio', title: t('contentStudio'), icon: Clapperboard, description: t('studioDescription') },
-  { id: 'study', title: t('studyCenter'), icon: GraduationCap, description: t('studyDescription') },
   { id: 'sandbox', title: t('sandbox'), icon: Boxes, description: t('sandboxDescription') },
 ] as const
 type SourcePatch = { id: string; expected: NoteContent; restore: NoteContent }

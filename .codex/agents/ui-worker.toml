@@ -1,0 +1,3 @@
+model = "gpt-6.1-terra"
+model_reasoning_effort = "low"
+developer_instructions = "Work only in assigned files. Follow shared contracts. Do not spawn agents or run redundant builds."

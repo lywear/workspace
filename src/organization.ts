@@ -1,3 +1,4 @@
+import { remapWidget } from './widgets'
 import { t } from './language'
 import { bounds } from './geometry'
 import { uid, type Board, type Card } from './model'
@@ -168,7 +169,7 @@ export function cloneObjects(cards: Card[], connections: Board['connections'], i
   const newIds = new Map([...selected].map(id => [id, uid()]))
   return {
     cards: cards.filter(card => selected.has(card.id)).map(card => ({
-      ...card, id: newIds.get(card.id)!, x: card.x + offset, y: card.y + yOffset, locked: false, linkedNoteId: undefined,
+      ...card, widget: remapWidget(card.widget, newIds), id: newIds.get(card.id)!, x: card.x + offset, y: card.y + yOffset, locked: false, linkedNoteId: undefined,
       parentId: card.parentId ? newIds.get(card.parentId) : undefined,
       tasks: card.tasks?.map(task => ({ ...task, id: uid() })),
     })),

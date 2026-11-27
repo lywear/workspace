@@ -2,6 +2,8 @@ import { readLanguage, t, type MessageKey } from './language'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { AlignHorizontalJustifyCenter, ArrowDownToLine, ArrowUpToLine, Copy, CopyPlus, Download, Expand, FolderInput, Group, Lock, Maximize, Minus, Pencil, Plus, ScanLine, Trash2, X } from 'lucide-react'
+import { Toolbox } from './Toolbox'
+import { isWidgetKind, type WidgetKind } from './widgets'
 import { CanvasCard } from './Cards'
 import { canGroupSelection, cloneObjects, destination, groupCards, indexCards, isContainer, placeCards, removeCards, rootsOf, visibleCards, withDescendants, type Placement } from './organization'
 import { cloneBoardBranches } from './boardHierarchy'
@@ -768,7 +770,14 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
     }
   }, [])
 
+  function createWidget(kind: WidgetKind, client?: Point) {
+    const point = worldPoint(client)
+    const card = newCard(kind, point.x, point.y)
+    insertCards([card])
+  }
+
   function create(kind: Kind) {
+    if (isWidgetKind(kind)) { createWidget(kind); return }
     chooseTool('select')
     if (kind === 'image') { imageInput.current?.click(); return }
     if (kind === 'file') { fileInput.current?.click(); return }
@@ -901,7 +910,9 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
           </g>
         ))}
       </svg>
-      {(inline?.fresh ? [...cards, inline.card] : cards).map(card => <CanvasCard key={card.id} card={card} selected={selection.includes(card.id) || connectFrom === card.id} connecting={tool === 'connect'}
+      {(inline?.fresh ? [...cards, inline.card] : cards).map(card => <CanvasCard key={card.id} card={card} cards={board.cards}
+        onWidgetChange={data => apply(current => ({ ...current, cards: current.cards.map(item => item.id === card.id ? { ...item, widget: data } : item) }))}
+        selected={selection.includes(card.id) || connectFrom === card.id} connecting={tool === 'connect'}
         onPointer={event => cardPointer(event, card)}
         onResize={event => {
           if (event.button !== 0) return
@@ -1002,6 +1013,7 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
       if (--dragDepth.current === 0) event.currentTarget.removeAttribute('data-file-drop')
     }}
     onDrop={dropFiles}>
+    <Toolbox create={createWidget} />
     <input ref={imageInput} hidden type="file" aria-label={t('imageFile')} accept="image/*" multiple onChange={event => {
       insertFiles([...event.currentTarget.files ?? []], undefined, 'image')
       event.currentTarget.value = ''

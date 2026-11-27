@@ -1,6 +1,13 @@
 import type { MessageKey } from '../language'
 
 export const en: Record<MessageKey, string> = {
+  widgetProgress: "Progress",
+  widgetFocus: "Focus",
+  widgetPlanner: "Planner",
+  widgetAnalytics: "Analytics",
+  widgetHabits: "Habits",
+  widgetKanban: "Kanban",
+
   aBoardFileIsMissingFromTheArchive: "A board file is missing from the archive",
   aboutTheProject: "About the project",
   aboveTheDock: "Above the dock",
