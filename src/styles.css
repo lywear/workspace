@@ -858,3 +858,10 @@ main { min-width: 0; display: flex; flex-direction: column; height: 100%; }
 .studio-card-body progress { width: 100%; height: 5px; accent-color: #ddd; }
 .studio-selection-box { position: fixed; z-index: 9; border: 1px solid #ddd; background: #ffffff1c; pointer-events: none; }
 .board-menu button { min-height: 29px; font-size: 12px; }
+.studio-storyboard { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%, 340px),1fr)); gap: 12px; align-items: start; }
+.studio-storyboard > .button { grid-column: 1 / -1; justify-self: start; }
+.studio-storyboard .studio-scene { margin: 0; }
+.studio-storyboard .studio-fields { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.studio-frame { display: grid; place-items: center; aspect-ratio: 16 / 9; margin-top: 12px; border-radius: 8px; background: #171717; color: #999; font-size: 12px; overflow: hidden; }
+.studio-frame .studio-scene-image, .studio-frame .video-player { width: 100%; height: 100%; margin: 0; }
+.board-menu button { white-space: normal; }

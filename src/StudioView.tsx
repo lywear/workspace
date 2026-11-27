@@ -164,13 +164,14 @@ export default function Studio({data,boards,active,go,openMaterial,commit,undo,r
       {project&&<StudioTabs label="Разделы проекта" active={tab}>{([{id:'script',name:'Сценарий'},{id:'scenes',name:'Раскадровка'},{id:'materials',name:'Материалы'},{id:'tasks',name:'Задачи'}] as const).map(t=>
         <button className="button" key={t.id} aria-pressed={tab===t.id} onClick={()=>setTab(t.id)}>{t.name}</button>)}</StudioTabs>}
       {project&&tab==='script'&&<div className="studio-list">{scriptParts.map(s=><InlineScript key={project.id+':'+s.value} label={s.label} value={project.script[s.value]} save={value=>updateProject(project.id,{script:{...project.script,[s.value]:value}})}/>)}</div>}
-      {project&&tab==='scenes'&&<section className="studio-list">
+      {project&&tab==='scenes'&&<section className="studio-storyboard">
         <button className="button" onClick={()=>updateProject(project.id,{scenes:[...project.scenes,newScene()]})}><Plus size={16}/> Добавить сцену</button>
         {project.scenes.map((s,i)=><section className="studio-scene" key={s.id} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();moveScene(e.dataTransfer.getData('text/plain'),i)}}>
           <header><strong draggable onDragStart={e=>e.dataTransfer.setData('text/plain',s.id)}>Сцена {i+1}</strong>
             <button className="icon-button" aria-label="Поднять сцену" disabled={!i} onClick={()=>moveScene(s.id,i-1)}><ArrowUp size={15}/></button>
             <button className="icon-button" aria-label="Опустить сцену" disabled={i===project.scenes.length-1} onClick={()=>moveScene(s.id,i+1)}><ArrowDown size={15}/></button>
             <button className="icon-button" aria-label="Удалить сцену" onClick={()=>updateProject(project.id,{scenes:project.scenes.filter(x=>x.id!==s.id)})}><X size={15}/></button></header>
+          <div className="studio-frame">{board?.cards.some(c=>c.id===s.mediaId) ? board.cards.filter(c=>c.id===s.mediaId).map(card=><MaterialImage key={card.id} card={card}/>) : <span>Добавьте изображение или видео кадра</span>}</div>
           <div className="studio-fields">
             <Field label="Название сцены" value={s.title} save={title=>updateScene(s.id,{title})}/>
             <Field label="Длительность, сек." type="number" value={String(s.duration)} save={value=>updateScene(s.id,{duration:Math.max(0,Number(value)||0)})}/>
@@ -181,7 +182,6 @@ export default function Studio({data,boards,active,go,openMaterial,commit,undo,r
             options={[{value:'',label:'Без медиа'},...(board?.cards.filter(c=>c.kind==='image'||c.kind==='video').map(c=>({value:c.id,label:materialName(c)}))??[])]}
             change={mediaId=>updateScene(s.id,{mediaId:mediaId||undefined})}/>
           {board&&<FileInput label="Загрузить кадр" accept="image/*,video/*" add={file=>addMaterial(file,s)}/>}</div>
-          {board?.cards.filter(c=>c.id===s.mediaId).map(card=><MaterialImage key={card.id} card={card}/>)}
         </section>)}
       </section>}
       {(idea||project&&tab==='materials')&&<section className="studio-list">

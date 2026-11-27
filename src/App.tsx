@@ -554,12 +554,14 @@ function BoardMenu({trigger,children,open}:{trigger:React.RefObject<HTMLButtonEl
       const rect=anchor.getBoundingClientRect(), inset=8
       const sidebar=anchor.closest('.sidebar')?.getBoundingClientRect()
       const right=sidebar ? sidebar.right : rect.right
+      panel.style.maxWidth=sidebar ? `${Math.max(40,innerWidth-right-2*inset)}px` : 'calc(100vw - 16px)'
       const x=right+inset+panel.offsetWidth <= innerWidth-inset ? right+inset : (sidebar ? right+inset : rect.left-panel.offsetWidth-inset)
       panel.style.left=`${Math.max(inset,Math.min(x,innerWidth-panel.offsetWidth-inset))}px`
       panel.style.top=`${Math.max(inset,Math.min(rect.top,innerHeight-panel.offsetHeight-inset))}px`
     }
-    place(); window.addEventListener('resize',place); window.addEventListener('scroll',place,true)
-    return ()=>{window.removeEventListener('resize',place);window.removeEventListener('scroll',place,true)}
+    place(); const observer=new ResizeObserver(place); const sidebar=trigger.current?.closest('.sidebar'); if(sidebar)observer.observe(sidebar)
+    window.addEventListener('resize',place); window.addEventListener('scroll',place,true)
+    return ()=>{observer.disconnect();window.removeEventListener('resize',place);window.removeEventListener('scroll',place,true)}
   },[trigger,open,menu])
   return <div ref={menu} aria-hidden={!open} inert={!open} className="popover board-menu" id="workspace-board-menu"><div className="menu-highlight" data-morph-marker aria-hidden="true" hidden/>{children}</div>
 }
