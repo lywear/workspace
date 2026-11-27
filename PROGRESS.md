@@ -14,6 +14,14 @@
 
 The production build and Chromium scenarios passed, including lazy loading of official frame URLs, blocked source fallback, conversion, search, PNG export, archive restore and reload. The browser scenarios use controlled provider responses. GitHub, Pinterest, Vimeo metadata and Spotify endpoints also responded to direct network checks. The test environment blocked the YouTube metadata request at its network boundary.
 
+## Stage 2
+
+- Redesigned the left tool-settings position as a compact rail with a right-opening option menu, swatches and numeric controls.
+- Space opens a selected media item or document on a tap. Holding Space and dragging pans the board. Right-click and Shift+F10 open the shared object actions with Morph Highlight.
+- Inbox uses the canvas and existing card types. Copying a material to another board makes an independent item. Moving preserves its ID unless the target already uses that ID. Undo or redo from the originating board updates both sides. Favorites and board cameras persist, and window navigation supports back and forward.
+
+Chromium confirmed preview versus pan, the rail and popup position, keyboard and mouse context actions, transfers with stable IDs, undo/redo, favorites, Inbox and navigation through cards and boards. TypeScript/Vite build and path check passed.
+
 # Workspace 0.5
 
 ## Plan

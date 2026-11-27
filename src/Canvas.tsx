@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent, type RefObject } from 'react'
-import { AlignHorizontalJustifyCenter, ArrowDownToLine, ArrowUpToLine, Copy, CopyPlus, Download, Group, Lock, Maximize, Minus, Plus, ScanLine, Trash2, X } from 'lucide-react'
+import { AlignHorizontalJustifyCenter, ArrowDownToLine, ArrowUpToLine, Copy, CopyPlus, Download, Expand, FolderInput, Group, Lock, Maximize, Minus, Pencil, Plus, ScanLine, Trash2, X } from 'lucide-react'
 import { CanvasCard } from './Cards'
 import { canGroupSelection, cloneObjects, destination, groupCards, indexCards, isContainer, placeCards, removeCards, rootsOf, visibleCards, withDescendants, type Placement } from './organization'
 import { cloneBoardBranches } from './boardHierarchy'
@@ -15,6 +15,10 @@ import { fileKind, mediaAccept, type ImportKind, type LocalMedia } from './media
 import { MediaDialog } from './MediaDialog'
 import { detectEmbed, embedHeight, type EmbedMetadata } from './embeds'
 import { EmbedViewer } from './SmartEmbed'
+import { ObjectMenu, type ObjectAction } from './ObjectMenu'
+import { QuickPreview } from './QuickPreview'
+import { TransferDialog } from './TransferDialog'
+import { transferableCards, type TransferMode } from './boardTransfer'
 import { GlassSelect } from './GlassSelect'
 import { WorkspaceDialog } from './ProductivityDialogs'
 import { noteContent, type NoteChange } from './sharedNotes'
@@ -58,6 +62,7 @@ type Gesture =
 type Props = {
   board: Board; boards: Map<string, Board>; openBoard: (id: string) => void; initialCamera?: Camera; apply: (change: (board: Board) => Board, additions?: Board[], note?: NoteChange) => void; storeCamera: (camera: Camera) => void
   snapObjects: boolean; focusRequest?: { cardId: string; revision: number }
+  boardDestinations: Board[]; transferCards: (ids: string[], destination: string, mode: TransferMode) => void
   cacheEmbed: (id: string, url: string | undefined, metadata: EmbedMetadata) => void
   cameraReader: RefObject<(() => Camera) | null>; exportRequested: boolean; exportHandled: () => void
   undo: () => void; redo: () => void; canUndo: boolean; canRedo: boolean
@@ -73,7 +78,7 @@ function sameCamera(a: Camera, b: Camera) {
   return a.x === b.x && a.y === b.y && a.scale === b.scale
 }
 
-export default function Canvas({ board, boards, openBoard, initialCamera, apply, storeCamera, snapObjects, focusRequest, cacheEmbed, cameraReader, exportRequested, exportHandled, undo, redo, canUndo, canRedo }: Props) {
+export default function Canvas({ board, boards, openBoard, initialCamera, apply, storeCamera, snapObjects, focusRequest, boardDestinations, transferCards, cacheEmbed, cameraReader, exportRequested, exportHandled, undo, redo, canUndo, canRedo }: Props) {
   const surface = useRef<HTMLDivElement>(null)
   // The pre-0.4 transform started at the old rail (86, 58).
   const cameraRef = useRef<Camera>(initialCamera?.viewport === 'full' ? initialCamera : initialCamera
@@ -106,7 +111,11 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
   const fileInput = useRef<HTMLInputElement>(null)
   const mediaInput = useRef<HTMLInputElement>(null)
   const mediaMode = useRef<LocalMedia>('video')
-  const [pdf, setPdf] = useState<File>()
+  const [pdf, setPdf] = useState<{ file: File; full?: boolean }>()
+  const [quick, setQuick] = useState<Card>()
+  const [context, setContext] = useState<{ x: number; y: number; ids: string[] }>()
+  const [transfer, setTransfer] = useState<{ ids: string[]; mode: TransferMode }>()
+  const spacePress = useRef<{ start: number; used: boolean; card?: Card } | undefined>(undefined)
   const [embed, setEmbed] = useState<Card>()
   const [importError, setImportError] = useState('')
   const [copiedNote, setCopiedNote] = useState(false)
@@ -286,13 +295,44 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
     updateCamera({ ...fit(visibleCards(board.cards), size.w, size.h), viewport: 'full' })
   }
 
+  function canPreview(card: Card) {
+    return card.kind === 'embed' && Boolean(detectEmbed(card.url)?.player || detectEmbed(card.url)?.image) ||
+      card.kind === 'image' || card.kind === 'document' ||
+      Boolean(card.attachment && (card.kind === 'video' || card.kind === 'audio' || fileKind(card.attachment) === 'pdf'))
+  }
+
+  function previewCard(card: Card) {
+    if (card.kind === 'embed') setEmbed(card)
+    else if (card.attachment && fileKind(card.attachment) === 'pdf') setPdf({ file: card.attachment, full: true })
+    else setQuick(card)
+  }
+
+  function openContext(ids: string[], x: number, y: number) {
+    if (!ids.length) return
+    chooseTool('select')
+    setEdge('')
+    setSelection(ids)
+    setContext({ ids, x, y })
+  }
+
+  function closeContext(focus?: boolean) {
+    setContext(undefined)
+    if (focus) surface.current?.focus({ preventScroll: true })
+  }
+
   useEffect(() => {
-    const release = (event: KeyboardEvent) => { if (event.code === 'Space') setSpace(false) }
-    const blur = () => setSpace(false)
+    const release = (event: KeyboardEvent) => {
+      if (event.code !== 'Space') return
+      const press = spacePress.current
+      spacePress.current = undefined
+      setSpace(false)
+      if (!press?.used && press?.card && performance.now() - press.start < 340 && !document.querySelector('dialog[open]')) previewCard(press.card)
+    }
+    const blur = () => { spacePress.current = undefined; setSpace(false) }
     const key = (event: KeyboardEvent) => {
       if (editor || event.defaultPrevented || document.querySelector('dialog[open]')) return
       const target = event.target as Element
-      if (target.closest('input, textarea, [contenteditable], [role=combobox], [role=listbox]')) return
+      if (target.closest('input, textarea, [contenteditable], [role=combobox], [role=listbox], [role=menu]')) return
       const letter = event.code
       if (gesture.current?.type === 'wire') {
         if (letter === 'Escape') {
@@ -303,12 +343,21 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
         return
       }
       const modifier = event.ctrlKey || event.metaKey
-      if (modifier && (letter === 'KeyZ' || letter === 'KeyY')) {
+      if ((letter === 'F10' && event.shiftKey || letter === 'ContextMenu') && selection.length) {
+        event.preventDefault()
+        const card = contents.byId.get(selection[0])
+        if (!card) return
+        const camera = cameraRef.current
+        openContext(selection, camera.x + (card.x + card.w) * camera.scale, camera.y + card.y * camera.scale)
+      } else if (modifier && (letter === 'KeyZ' || letter === 'KeyY')) {
         event.preventDefault()
         if (event.shiftKey || letter === 'KeyY') redo()
         else undo()
       } else if (letter === 'Space' && !modifier && !target.closest('button, a, [role=button]')) {
         event.preventDefault()
+        if (event.repeat) return
+        const card = tool === 'select' && selection.length === 1 ? contents.byId.get(selection[0]) : undefined
+        spacePress.current = { start: performance.now(), used: false, card: card && canPreview(card) ? card : undefined }
         setSpace(true)
       } else if (letter === 'Escape') {
         if (gesture.current?.type === 'art') {
@@ -364,6 +413,7 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
     if (artDraft) setArtDraft(undefined)
     const start = relative(event)
     if (event.button === 1 || (event.button === 0 && (tool === 'pan' || space))) {
+      if (spacePress.current) spacePress.current.used = true
       begin(event, { type: 'pan', start, camera: cameraRef.current })
       setMoving(true)
     } else if (event.button === 0) {
@@ -859,7 +909,7 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
         nested={card.boardId ? boards.get(card.boardId) : undefined}
         childCount={isContainer(card) ? contents.children.get(card.id)?.length ?? 0 : undefined}
         onEmbed={() => setEmbed(card)} cacheEmbed={metadata => cacheEmbed(card.id, card.url, metadata)}
-        onPdf={card.attachment && fileKind(card.attachment) === 'pdf' ? () => setPdf(card.attachment) : undefined}
+        onPdf={card.attachment && fileKind(card.attachment) === 'pdf' ? () => setPdf({ file: card.attachment! }) : undefined}
         onToggle={card.kind === 'column' ? () => toggleColumn(card.id) : undefined}
         onOpen={card.boardId && boards.has(card.boardId) && tool === 'select' && !space ? () => openBoard(card.boardId!) : undefined}
         edit={inline?.card.id === card.id ? {
@@ -876,8 +926,62 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
         }} />)}
   </>, [edges, edge, tool, space, cards, selection, connectFrom, board, apply, inline, boards, contents, openBoard, erasing, artDraft, cacheEmbed])
 
+  function writeActions(ids: string[]): ObjectAction[] {
+    return [
+      { title: 'Переместить на доску', icon: <FolderInput size={15} />, action: () => setTransfer({ ids, mode: 'move' }) },
+      { title: 'Копировать на доску', icon: <Copy size={15} />, action: () => setTransfer({ ids, mode: 'copy' }) },
+    ]
+  }
+
+  function cardOptions(card: Card): ObjectAction[] {
+    return [
+        { title: 'Копировать (Ctrl+C)', action: () => document.execCommand('copy') },
+        ...(boardDestinations.length && transferableCards(board, [card.id]).length ? writeActions([card.id]) : []),
+        { title: 'Экспорт объекта', action: () => setExportScope('selection') },
+        ...(card.kind === 'link' && detectEmbed(card.url) ? [{ title: 'Преобразовать во встроенный контент', action: () => {
+          const source = detectEmbed(card.url)!
+          apply(current => ({ ...current, cards: current.cards.map(item => item.id === card.id ? {
+            ...item, kind: 'embed', url: source.original, h: Math.max(item.h, embedHeight(source)),
+          } : item) }))
+        } }] : []),
+        ...(card.kind === 'note' ? [{ title: 'Копировать связанную заметку', action: () => {
+          copyLinked.current = card
+          if (document.execCommand('copy')) { setImportError(''); setCopiedNote(true) }
+          else setImportError('Не удалось скопировать заметку')
+          copyLinked.current = undefined
+        } }] : []),
+        { title: card.locked ? 'Разблокировать позицию' : 'Заблокировать позицию', action: () => toggleLock([card.id]) },
+        { title: 'На передний план', action: () => reorder([card.id], true) },
+        { title: 'На задний план', action: () => reorder([card.id], false) },
+        ...(card.kind === 'group' ? [{ title: 'Разгруппировать', action: ungroup }] : []),
+        ...(card.kind === 'column' ? [{ title: card.collapsed ? 'Раскрыть колонку' : 'Свернуть колонку', action: () => toggleColumn(card.id) }] : []),
+    ]
+  }
+
+  function contextActions() {
+    if (!context) return []
+    const ids = context.ids
+    const card = ids.length === 1 ? contents.byId.get(ids[0]) : undefined
+    return [
+      ...(card ? [
+        { title: 'Редактировать', icon: <Pencil size={15} />, action: () => edit(card) },
+        ...(canPreview(card) ? [{ title: 'Быстрый просмотр', icon: <Expand size={15} />, action: () => previewCard(card) }] : []),
+        ...cardOptions(card),
+      ] : boardDestinations.length && transferableCards(board, ids).length ? writeActions(ids) : []),
+      { title: ids.length === 1 ? 'Дублировать' : 'Дублировать выделенное', icon: <CopyPlus size={15} />, action: () => duplicateSelection(ids) },
+      { title: ids.length === 1 ? 'Удалить объект' : 'Удалить выделенное', icon: <Trash2 size={15} />, danger: true, action: () => remove(ids) },
+    ]
+  }
+
   return <div className={`canvas${tool === 'pan' || space ? ' pan' : ''}${moving ? ' panning' : ''}${tool === 'connect' || tool === 'section' || isArtTool(tool) ? ' linking' : ''}${editor ? ' editing-card' : ''}`}
     ref={surface} tabIndex={0} aria-label="Полотно доски" onPointerDown={canvasPointer}
+    onContextMenu={event => {
+      if (editor || !(event.target instanceof Element) || event.target.closest('[data-overlay], input, textarea, [contenteditable]')) return
+      const id = event.target.closest<HTMLElement>('article[data-card-id]')?.dataset.cardId
+      if (!id) return
+      event.preventDefault()
+      openContext(selection.includes(id) ? selection : [id], event.clientX, event.clientY)
+    }}
     onPointerMove={move} onPointerLeave={() => { cursor.current = undefined }}
     onPointerUp={event => finish(event)} onPointerCancel={event => finish(event, true)}
     onDragEnter={event => {
@@ -974,27 +1078,7 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
     </div>}
     <CardActions card={selected} cameraRef={cameraRef} paintRef={paintCardActions} size={size} available={actionsAvailable}
       edit={card => edit(card)} duplicate={card => duplicateSelection([card.id])} remove={id => remove([id])}
-      options={card => [
-        { title: 'Копировать (Ctrl+C)', action: () => document.execCommand('copy') },
-        { title: 'Экспорт объекта', action: () => setExportScope('selection') },
-        ...(card.kind === 'link' && detectEmbed(card.url) ? [{ title: 'Преобразовать во встроенный контент', action: () => {
-          const source = detectEmbed(card.url)!
-          apply(current => ({ ...current, cards: current.cards.map(item => item.id === card.id ? {
-            ...item, kind: 'embed', url: source.original, h: Math.max(item.h, embedHeight(source)),
-          } : item) }))
-        } }] : []),
-        ...(card.kind === 'note' ? [{ title: 'Копировать связанную заметку', action: () => {
-          copyLinked.current = card
-          if (document.execCommand('copy')) { setImportError(''); setCopiedNote(true) }
-          else setImportError('Не удалось скопировать заметку')
-          copyLinked.current = undefined
-        } }] : []),
-        { title: card.locked ? 'Разблокировать позицию' : 'Заблокировать позицию', action: () => toggleLock([card.id]) },
-        { title: 'На передний план', action: () => reorder([card.id], true) },
-        { title: 'На задний план', action: () => reorder([card.id], false) },
-        ...(card.kind === 'group' ? [{ title: 'Разгруппировать', action: ungroup }] : []),
-        ...(card.kind === 'column' ? [{ title: card.collapsed ? 'Раскрыть колонку' : 'Свернуть колонку', action: () => toggleColumn(card.id) }] : []),
-      ]}
+      options={cardOptions}
       recolor={(id, tone) => apply(current => ({ ...current, cards: current.cards.map(card => card.id === id ? { ...card, tone } : card) }))} />
     <DynamicDock menu={menu} setMenu={setMenu} create={create} tool={tool} temporaryPan={space} chooseTool={chooseTool}
       undo={undo} redo={redo} canUndo={canUndo} canRedo={canRedo} viewportWidth={size.w}
@@ -1024,9 +1108,17 @@ export default function Canvas({ board, boards, openBoard, initialCamera, apply,
       </div>
     </div>
     <div className="canvas-hint" data-overlay><kbd>Пробел</kbd><span>Перемещение</span><span className="hint-divider" /><kbd>Ctrl + колесо</kbd><span>Масштаб</span></div>
+    <ObjectMenu position={context} actions={contextActions()} close={closeContext} />
+    {transfer && <TransferDialog boards={boardDestinations} count={transferableCards(board, transfer.ids).length} mode={transfer.mode}
+      close={() => setTransfer(undefined)} submit={destination => {
+        transferCards(transfer.ids, destination, transfer.mode)
+        if (transfer.mode === 'move') setSelection([])
+        setTransfer(undefined)
+      }} />}
+    {quick && <QuickPreview card={quick} close={() => setQuick(undefined)} />}
     {embed && <EmbedViewer card={embed} close={() => setEmbed(undefined)} />}
-    {pdf && <Suspense fallback={<MediaDialog title={pdf.name} close={() => setPdf(undefined)}><p className="media-status" role="status">Загружаем просмотр PDF…</p></MediaDialog>}>
-      <PdfViewer file={pdf} close={() => setPdf(undefined)} />
+    {pdf && <Suspense fallback={<MediaDialog title={pdf.file.name} close={() => setPdf(undefined)}><p className="media-status" role="status">Загружаем просмотр PDF…</p></MediaDialog>}>
+      <PdfViewer file={pdf.file} initialFull={pdf.full} close={() => setPdf(undefined)} />
     </Suspense>}
     {exportScope && world.current && <Suspense fallback={<WorkspaceDialog title="Экспорт" close={() => setExportScope(undefined)}>
       <p className="workspace-dialog-note" role="status">Загружаем экспорт…</p>

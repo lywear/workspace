@@ -8,13 +8,13 @@ import { AttachmentDownload } from './CardMedia'
 GlobalWorkerOptions.workerSrc = worker
 const assets = new URL(import.meta.env.BASE_URL + 'pdf-assets/', location.href).href
 
-export default function PdfViewer({ file, close }: { file: File; close: () => void }) {
+export default function PdfViewer({ file, close, initialFull = false }: { file: File; close: () => void; initialFull?: boolean }) {
   const [document, setDocument] = useState<PDFDocumentProxy>()
   const [page, setPage] = useState(1)
   const [scale, setScale] = useState(1)
   const [error, setError] = useState('')
   const [lastDraw, setLastDraw] = useState('')
-  const [full, setFull] = useState(false)
+  const [full, setFull] = useState(initialFull)
   const paper = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const key = `${page}:${scale}`

@@ -52,7 +52,7 @@ export function ToolSettingsDock({ dock, children }: { dock: RefObject<HTMLDivEl
     const motion = springLoop(() => [x, y], paint)
     const spacing = 8
     const inset = 12
-    const canDockLeft = () => canvas.clientHeight >= 535 && canvas.clientWidth >= 480
+    const canDockLeft = () => canvas.clientHeight >= 555 && canvas.clientWidth >= 480
     const effective = (edge: DockEdge) => edge === 'left' && !canDockLeft() || edge === 'top' && canvas.clientWidth < 510 ? 'bottom' : edge
 
     function place(request: DockEdge) {
@@ -69,7 +69,7 @@ export function ToolSettingsDock({ dock, children }: { dock: RefObject<HTMLDivEl
       const right = besideNavigation ? leftOfNavigation : viewport.width - inset
       const bottomAnchor = besideNavigation ? toolBox.top : Math.min(toolBox.top, navBox.top)
       const safeLeft = edge === 'top' ? 256 : inset
-      const maximum = edge === 'left' ? 172 : Math.max(110, right - safeLeft)
+      const maximum = edge === 'left' ? 58 : Math.max(110, right - safeLeft)
       panel.style.maxWidth = `${maximum}px`
       panel.style.maxHeight = `${Math.max(66, viewport.height - (edge === 'left' ? 350 : 110))}px`
       const width = panel.offsetWidth
@@ -171,7 +171,7 @@ export function ToolSettingsDock({ dock, children }: { dock: RefObject<HTMLDivEl
         onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={event => finish(event, true)} onLostPointerCapture={event => finish(event, true)}
         onClick={() => {
           if (skipClick.current) { skipClick.current = false; return }
-          const allowLeft = window.innerHeight >= 535 && window.innerWidth >= 480
+          const allowLeft = window.innerHeight >= 555 && window.innerWidth >= 480
           const choices = (allowLeft ? ['bottom', 'top', 'left'] : window.innerWidth >= 510 ? ['bottom', 'top'] : ['bottom']) as DockEdge[]
           choose(choices[(choices.indexOf(preferred) + 1) % choices.length])
         }}><Grip size={16} /></button>

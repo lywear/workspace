@@ -42,7 +42,7 @@ const card = note.extend({
     rows: z.array(z.object({ id, cells: z.record(id, text) })).min(1) }).optional(),
 })
 const board = z.object({
-  id, name: text, color: text, updated: z.number(), nested: z.boolean().optional(), nestedModified: z.boolean().optional(),
+  id, name: text, color: text, updated: z.number(), nested: z.boolean().optional(), nestedModified: z.boolean().optional(), favorite: z.boolean().optional(),
   cards: z.array(card), connections: z.array(z.object({ id, from: id, to: id, fromSide: side.optional(), toSide: side.optional() })),
   releasedBoardIds: z.array(id).optional(), camera: camera.optional(),
 })

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { Archive, Boxes, Check, ChevronRight, CircleCheck, CircleAlert, Clapperboard, Download, Ellipsis, FolderKanban, GraduationCap, House, Inbox, Keyboard, Layers3, LoaderCircle, Pencil, Plus, Search, Settings2, Trash2, X } from 'lucide-react'
+import { Archive, ArrowLeft, ArrowRight, Boxes, Check, ChevronRight, CircleCheck, CircleAlert, Clapperboard, Download, Ellipsis, FolderKanban, GraduationCap, House, Inbox, Keyboard, Layers3, LoaderCircle, Pencil, Plus, Search, Settings2, Star, Trash2, X } from 'lucide-react'
 import Canvas from './Canvas'
 import { BoardPreview } from './BoardPreview'
 import { FloatingSidebar } from './FloatingSidebar'
@@ -13,6 +13,7 @@ import { GlassSelect } from './GlassSelect'
 import { readDockEdge, writeDockEdge } from './ToolSettingsDock'
 import { fromTemplate, saveTemplate, starterTemplates, type BoardTemplate } from './templates'
 import { contentMatches, resolveNotes, stripSharedContent, type NoteChange, type NoteContent, type SharedNotes } from './sharedNotes'
+import { applyTransfer, inboxId, prepareTransfer, transferableCards, type TransferMode, type TransferPatch } from './boardTransfer'
 import type { EmbedMetadata } from './embeds'
 import type { WorkspaceSnapshot } from './workspaceBackup'
 
@@ -27,7 +28,7 @@ const sections = [
   { id: 'library', title: 'Библиотека', icon: Archive, description: 'Место для полезных материалов и ссылок.' },
 ] as const
 type SourcePatch = { id: string; expected: NoteContent; restore: NoteContent }
-type HistoryFrame = { board: Board; source?: SourcePatch }
+type HistoryFrame = { board: Board; source?: SourcePatch; transfer?: TransferPatch }
 type History = { past: HistoryFrame[]; future: HistoryFrame[] }
 type BoardDialog = { type: 'create' } | { type: 'rename' | 'delete' | 'template'; board: Board }
 
@@ -37,6 +38,7 @@ export default function App() {
   const [sharedNotes, setSharedNotes] = useState<SharedNotes>({})
   const noteStore = useRef(sharedNotes)
   const [active, setActive] = useState('')
+  const [route, setRoute] = useState({ entries: [] as string[], at: -1 })
   const [loaded, setLoaded] = useState(false)
   const [saveState, setSaveState] = useState<'saving' | 'saved' | 'error'>('saving')
   const [retry, setRetry] = useState(0)
@@ -61,12 +63,17 @@ export default function App() {
   const viewBoards = useMemo(() => resolveNotes(boards, sharedNotes), [boards, sharedNotes])
   const byId = useMemo(() => new Map(viewBoards.map(item => [item.id, item])), [viewBoards])
   const parents = useMemo(() => boardParents(boards), [boards])
-  const roots = useMemo(() => rootBoards(boards, parents), [boards, parents])
+  const roots = useMemo(() => rootBoards(boards, parents).filter(item => item.id !== inboxId)
+    .sort((a, b) => Number(Boolean(b.favorite)) - Number(Boolean(a.favorite))), [boards, parents])
   const board = byId.get(active)
   const ancestors = board ? ancestorsOf(board.id, parents) : []
   const latestBoard = useRef(rawById.get(active))
   latestBoard.current = rawById.get(active)
   const history = histories.current.get(active)
+  const validRoute = (id: string) => rawById.has(id) || sections.some(item => item.id === id)
+  const previousRoute = route.entries.slice(0, Math.max(0, route.at)).map(validRoute).lastIndexOf(true)
+  const nextRouteOffset = route.entries.slice(route.at + 1).findIndex(validRoute)
+  const nextRoute = nextRouteOffset < 0 ? -1 : route.at + 1 + nextRouteOffset
   const section = sections.find(item => item.id === active)
 
   useEffect(() => {
@@ -79,6 +86,7 @@ export default function App() {
       noteStore.current = workspace.sharedNotes ?? {}
       setSharedNotes(noteStore.current)
       setActive(workspace.active)
+      setRoute({ entries: [workspace.active], at: 0 })
       setLoaded(true)
     }).catch(() => {
       setSaveState('error')
@@ -126,11 +134,14 @@ export default function App() {
         event.preventDefault()
         setBoardMenu(false)
         setPanel('shortcuts')
+      } else if (event.altKey && !event.ctrlKey && !event.metaKey && ['ArrowLeft', 'ArrowRight'].includes(event.code)) {
+        event.preventDefault()
+        stepRoute(event.code === 'ArrowLeft' ? previousRoute : nextRoute)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [loaded])
+  }, [loaded, previousRoute, nextRoute, route])
 
   function changeSnap(enabled: boolean) {
     setSnapObjects(enabled)
@@ -162,15 +173,35 @@ export default function App() {
     }
   }
 
+  function stepRoute(at: number) {
+    if (at < 0 || at === route.at) return
+    setRoute({ ...route, at })
+    setBoardMenu(false)
+    setJump(undefined)
+    setActive(route.entries[at])
+  }
+
   function navigate(destination: string) {
     if (!loaded) return
     setBoardMenu(false)
     setJump(undefined)
-    if (destination === 'sandbox') {
-      if (board) return
-      const recent = [...roots].sort((a, b) => b.updated - a.updated)[0]
-      setActive(recent?.id ?? 'sandbox')
-    } else setActive(destination)
+    let id = destination
+    if (id === 'inbox') {
+      id = inboxId
+      if (!rawById.has(id)) {
+        const inbox: Board = { id, name: 'Входящие', color: '#888888', updated: Date.now(), cards: [], connections: [] }
+        setBoards(current => current.some(item => item.id === inboxId) ? current : [...current, inbox])
+      }
+    } else if (id === 'sandbox') {
+      if (board && board.id !== inboxId) return
+      id = [...roots].sort((a, b) => b.updated - a.updated)[0]?.id ?? 'sandbox'
+    }
+    if (id === active) return
+    setRoute(current => {
+      const entries = [...current.entries.slice(Math.max(0, current.at - 98), current.at + 1), id]
+      return { entries, at: entries.length - 1 }
+    })
+    setActive(id)
   }
 
   function writeBoard(next: Board, previous: Board, additions: Board[] = []) {
@@ -197,7 +228,7 @@ export default function App() {
     setSharedNotes(noteStore.current)
   }
 
-  function apply(change: (current: Board) => Board, additions?: Board[], target = latestBoard.current, note?: NoteChange) {
+  function apply(change: (current: Board) => Board, additions?: Board[], target = latestBoard.current, note?: NoteChange, transfer?: TransferPatch) {
     if (!target) return
     const next = change(target)
     const before = note && noteStore.current[note.id]
@@ -206,7 +237,8 @@ export default function App() {
     if (changedNote) setNote(changedNote)
     const stack = histories.current.get(target.id) ?? { past: [], future: [] }
     stack.past = [...stack.past.slice(-79), { board: target,
-      source: changedNote && before ? { id: changedNote.id, expected: changedNote.value, restore: before } : undefined }]
+      source: changedNote && before ? { id: changedNote.id, expected: changedNote.value, restore: before } : undefined,
+      transfer: transfer && { ...transfer, remove: true } }]
     stack.future = []
     histories.current.set(target.id, stack)
     const saved = { ...next, cards: layoutCards(stripSharedContent(next.cards)), updated: Date.now(), nestedModified: next.nested || next.nestedModified }
@@ -227,10 +259,35 @@ export default function App() {
       setNote({ id: patch.id, value: patch.restore })
       inverse = { id: patch.id, expected: patch.restore, restore: patch.expected }
     }
-    target.push({ board: current, source: inverse })
+    const counterpart = next.transfer && rawById.get(next.transfer.boardId)
+    const companion = counterpart && next.transfer ? applyTransfer(counterpart, next.transfer) : undefined
+    target.push({ board: current, source: inverse,
+      transfer: companion && next.transfer ? { ...next.transfer, remove: !next.transfer.remove } : undefined })
     const saved = { ...current, cards: next.board.cards, connections: next.board.connections, releasedBoardIds: next.board.releasedBoardIds, updated: Date.now() }
     latestBoard.current = saved
-    writeBoard(saved, current)
+    writeBoard(saved, current, companion ? [companion] : undefined)
+  }
+
+  function transferCards(ids: string[], destination: string, mode: TransferMode) {
+    const source = latestBoard.current
+    const target = rawById.get(destination)
+    if (!source || !target || source.id === target.id) return
+    const resolved = mode === 'copy' ? byId.get(source.id) ?? source : source
+    const cards = transferableCards(resolved, ids)
+    if (!cards.length) return
+    const camera = cameras.current.get(destination) ?? target.camera
+    const point = camera ? {
+      x: (innerWidth / 2 - camera.x - (camera.viewport === 'full' ? 0 : 86)) / camera.scale,
+      y: (innerHeight / 2 - camera.y - (camera.viewport === 'full' ? 0 : 58)) / camera.scale,
+    } : { x: 350, y: 260 }
+    const patch = prepareTransfer(source, target, cards, mode, point)
+    apply(current => mode === 'move' ? removeCards(current, cards.map(card => card.id), '') : { ...current },
+      [applyTransfer(target, patch)], source, undefined, patch)
+  }
+
+  function toggleFavorite(id: string) {
+    setBoards(current => current.map(item => item.id === id ? { ...item, favorite: !item.favorite } : item))
+    setBoardMenu(false)
   }
 
   function cacheEmbed(boardId: string, cardId: string, url: string | undefined, metadata: EmbedMetadata) {
@@ -326,13 +383,13 @@ export default function App() {
   const status = cameraError ? 'error' : saveState
 
   return <div className={board ? 'shell board-open' : 'shell'}>
-    <FloatingSidebar active={board ? 'sandbox' : active} menuOpen={boardMenu === 'sidebar'}>
+    <FloatingSidebar active={board ? board.id === inboxId ? 'inbox' : 'sandbox' : active} menuOpen={boardMenu === 'sidebar'}>
         <div className="navigation">
           <h2 data-sidebar-label>Пространства</h2>
           <nav aria-label="Пространства">
             <div className="nav-highlight" data-morph-marker aria-hidden="true" />
             {sections.map(({ id, title, icon: Icon }) => <button key={id} title={title} aria-label={title} onClick={() => navigate(id)}
-              className={`nav-item${active === id || (id === 'sandbox' && board) ? ' nav-active' : ''}`} aria-current={active === id ? 'page' : undefined}>
+              className={`nav-item${active === id || (id === 'sandbox' && board && board.id !== inboxId) || (id === 'inbox' && active === inboxId) ? ' nav-active' : ''}`} aria-current={active === id || id === 'inbox' && active === inboxId ? 'page' : undefined}>
               <Icon size={17} strokeWidth={1.7} /><span data-sidebar-label>{title}</span>
             </button>)}
           </nav>
@@ -343,11 +400,11 @@ export default function App() {
           <nav aria-label="Мои доски">
             {roots.map(item => <div key={item.id} className={`board-row${active === item.id ? ' current-board' : ''}`}>
               <button className="board-link" onClick={() => navigate(item.id)} title={item.name} aria-label={item.name} aria-current={active === item.id ? 'page' : undefined}>
-                <FolderKanban size={16} strokeWidth={1.65} /><span data-sidebar-label>{item.name}</span>
+                {item.favorite ? <Star size={16} strokeWidth={1.65} fill='currentColor' /> : <FolderKanban size={16} strokeWidth={1.65} />}<span data-sidebar-label>{item.name}</span>
               </button>
               <button className="icon-button board-more" aria-label={`Действия доски «${item.name}»`} title="Действия доски" aria-expanded={active === item.id && boardMenu === 'sidebar'} aria-controls="workspace-board-menu" onClick={event => {
                 sidebarMenuTrigger.current = event.detail === 0 ? event.currentTarget : null
-                if (active !== item.id) { setJump(undefined); setActive(item.id) }
+                if (active !== item.id) navigate(item.id)
                 setBoardMenu(active !== item.id || boardMenu !== 'sidebar' ? 'sidebar' : false)
               }}><Ellipsis size={16} /></button>
             </div>)}
@@ -356,9 +413,13 @@ export default function App() {
     </FloatingSidebar>
     <main>
       <header className="topbar">
+        <nav className="workspace-history" aria-label="История переходов">
+          <button className="icon-button" type="button" aria-label="Назад" title="Назад (Alt + ←)" disabled={previousRoute < 0} onClick={() => stepRoute(previousRoute)}><ArrowLeft size={16} /></button>
+          <button className="icon-button" type="button" aria-label="Вперёд" title="Вперёд (Alt + →)" disabled={nextRoute < 0} onClick={() => stepRoute(nextRoute)}><ArrowRight size={16} /></button>
+        </nav>
         <div className="breadcrumbs">
           {board ? <>
-            <span className="breadcrumb-section"><Boxes size={16} /><span>Песочница</span></span>
+            <span className="breadcrumb-section">{board.id === inboxId ? <Inbox size={16} /> : <Boxes size={16} />}<span>{board.id === inboxId ? 'Workspace' : 'Песочница'}</span></span>
             {ancestors.map(parent => <span className="breadcrumb-parent" key={parent.id}>
               <ChevronRight size={14} /><button onClick={() => navigate(parent.id)}>{parent.name}</button>
             </span>)}
@@ -379,16 +440,18 @@ export default function App() {
           {boardMenu && board && <>
             <button className="dismiss-menu" aria-label="Закрыть меню доски" onClick={() => setBoardMenu(false)} />
             <div className="popover board-menu" id="workspace-board-menu">
-              <button ref={firstBoardAction} onClick={() => { setDialog({ type: 'rename', board }); setBoardMenu(false) }}><Pencil size={16} /> Переименовать</button>
+              {board.id !== inboxId && <button ref={firstBoardAction} onClick={() => { setDialog({ type: 'rename', board }); setBoardMenu(false) }}><Pencil size={16} /> Переименовать</button>}
+              {board.id !== inboxId && <button onClick={() => toggleFavorite(board.id)}><Star size={16} /> {board.favorite ? 'Убрать из избранного' : 'Добавить в избранное'}</button>}
               <button type="button" role="menuitemcheckbox" aria-checked={snapObjects} onClick={() => changeSnap(!snapObjects)}><span className="menu-check" aria-hidden="true">{snapObjects && <Check size={12} />}</span>Привязка объектов</button>
               <button onClick={() => { setDialog({ type: 'template', board }); setBoardMenu(false) }}><Layers3 size={16} /> Сохранить как шаблон</button>
               <button onClick={() => { setBoardMenu(false); setExportBoard(board.id) }}><Download size={16} /> Экспорт доски</button>
-              <button className="danger-text" onClick={() => { setDialog({ type: 'delete', board }); setBoardMenu(false) }}><Trash2 size={16} /> Удалить доску</button>
+              {board.id !== inboxId && <button className="danger-text" onClick={() => { setDialog({ type: 'delete', board }); setBoardMenu(false) }}><Trash2 size={16} /> Удалить доску</button>}
             </div>
           </>}
         </div>
       </header>
       {board ? <Canvas key={board.id} board={board} boards={byId} openBoard={navigate} initialCamera={cameras.current.get(board.id) ?? board.camera} snapObjects={snapObjects} focusRequest={jump?.boardId === board.id ? jump : undefined} apply={(change, additions, note) => apply(change, additions, undefined, note)} storeCamera={camera => storeCamera(board.id, camera)}
+        boardDestinations={viewBoards.filter(item => item.id !== board.id && (item.id === inboxId || !item.nested || parents.has(item.id) || item.nestedModified))} transferCards={transferCards}
         cacheEmbed={(id, url, metadata) => cacheEmbed(board.id, id, url, metadata)} cameraReader={readCurrentCamera} exportRequested={board.id === exportBoard} exportHandled={() => setExportBoard('')}
         undo={() => restore('undo')} redo={() => restore('redo')} canUndo={Boolean(history?.past.length)} canRedo={Boolean(history?.future.length)} />
         : active === 'home' ? <Home boards={roots} navigate={navigate} create={() => setDialog({ type: 'create' })} />
@@ -415,7 +478,7 @@ export default function App() {
 }
 
 function Home({ boards, navigate, create }: { boards: Board[]; navigate: (id: string) => void; create: () => void }) {
-  const recent = [...boards].sort((a, b) => b.updated - a.updated)
+  const recent = [...boards].sort((a, b) => Number(Boolean(b.favorite)) - Number(Boolean(a.favorite)) || b.updated - a.updated)
   return <div className="home">
     <div className="home-content">
       <header><h1>Главная</h1><button className="button primary" onClick={create}><Plus size={17} /> Новая доска</button></header>
@@ -424,7 +487,7 @@ function Home({ boards, navigate, create }: { boards: Board[]; navigate: (id: st
         {recent.length ? <div className="home-grid">{recent.map(item =>
           <button key={item.id} onClick={() => navigate(item.id)} className="recent-tile">
             <BoardPreview board={item} />
-            <span className="recent-summary"><FolderKanban size={17} strokeWidth={1.65} /><span>{item.name}</span><ChevronRight size={15} /></span>
+            <span className="recent-summary">{item.favorite ? <Star size={17} fill='currentColor' /> : <FolderKanban size={17} strokeWidth={1.65} />}<span>{item.name}</span><ChevronRight size={15} /></span>
           </button>
         )}</div> : <p className="home-empty">Здесь появятся ваши доски.</p>}
       </section>
