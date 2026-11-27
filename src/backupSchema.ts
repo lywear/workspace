@@ -34,22 +34,31 @@ const card = note.extend({
   })]).optional(), attachment: assetRef.optional(), imageView: imageView.optional(),
   imageAnnotations: z.array(z.object({ id, color: rgba, width: z.number().positive(), points: z.array(point).min(1) })).optional(),
   linkPreview: z.object({ title: text.optional(), description: text.optional(), image: text.optional(), site: text.optional() }).optional(),
+  embedMetadata: z.object({ title: text.optional(), author: text.optional(), description: text.optional(), image: text.optional(),
+    language: text.optional(), stars: z.number().int().nonnegative().optional() }).optional(),
   art: artwork.optional(), swatches: z.array(rgba).optional(),
   tasks: z.array(z.object({ id, text, done: z.boolean() })).optional(),
   table: z.object({ columns: z.array(z.object({ id, width: z.number().positive() })).min(1),
     rows: z.array(z.object({ id, cells: z.record(id, text) })).min(1) }).optional(),
 })
 const board = z.object({
-  id, name: text, color: text, updated: z.number(), nested: z.boolean().optional(), nestedModified: z.boolean().optional(),
+  id, name: text, color: text, updated: z.number(), nested: z.boolean().optional(), nestedModified: z.boolean().optional(), favorite: z.boolean().optional(),
   cards: z.array(card), connections: z.array(z.object({ id, from: id, to: id, fromSide: side.optional(), toSide: side.optional() })),
   releasedBoardIds: z.array(id).optional(), camera: camera.optional(),
 })
 const template = z.object({ id, name: text, board, branches: z.array(board) })
 
+const brief = z.object({id,title:text,description:text,category:text,tags:text,platform:z.enum(['tiktok','youtube']),boardId:id})
+const studioSchema = z.object({ideas:z.array(brief),projects:z.array(brief.extend({
+  format:z.enum(['short','long','review','experiment']),status:z.enum(['idea','prep','shoot','edit','ready','published']),date:text,
+  script:z.partialRecord(z.enum(['hook','main','ending']),z.object({body:text,richText:rich.optional()})),
+  scenes:z.array(z.object({id,title:text,frame:text,voice:text,duration:z.number().nonnegative(),mediaId:id.optional()})),
+  tasks:z.array(z.object({id,text,done:z.boolean()})),
+}))})
 export const backupManifest = z.object({
   format: z.literal('workspace-backup'),
   version: z.literal(1),
-  workspace: z.object({ active: id, boards: z.array(board), templates: z.array(template).optional(), sharedNotes: z.record(id, note).optional() }),
+  workspace: z.object({ active: id, boards: z.array(board), templates: z.array(template).optional(), sharedNotes: z.record(id, note).optional(), studio:studioSchema.optional() }),
   media: z.array(z.object({ path: text.regex(/^media\/\d+$/), size: z.number().int().nonnegative(), type: text,
     sha256: text.regex(/^[a-f\d]{64}$/), name: text.optional(), modified: z.number().optional() })),
   cameras: z.array(z.tuple([id, camera])),

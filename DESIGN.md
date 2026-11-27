@@ -21,7 +21,7 @@ Hover opens the panel, and pointer exit gives a 200 ms grace period before closi
 
 The dock groups navigation, card creation, drawing, organization, connections and undo/redo. The add menu opens from its trigger and groups text, materials, organization and color. Notes, stickies, checklists, links and tables start an inline draft. Image and attachment actions open the system file picker.
 
-Tool settings can dock above the toolbar, below the top bar, or vertically below the sidebar. Their grip follows the pointer and previews the destination. The placement springs settle independently from canvas movement. A narrow workspace falls back to the bottom position and retains the user's preferred edge. Opening settings suppresses the toolbar's text hints while preserving its button highlight.
+Tool settings can dock above the toolbar, below the top bar, or as a 58 px icon rail below the sidebar. The left rail opens option lists to its right and keeps color and numeric controls directly accessible. The grip follows the pointer and previews the destination. The placement springs settle independently from canvas movement. A narrow workspace falls back to the bottom position and retains the user's preferred edge. Opening settings suppresses the toolbar's text hints while preserving its button highlight.
 
 Option menus share Glass Select. The popup follows the trigger and opens toward available space. The selected option has a checkmark, and the shared vertical Morph highlight follows pointer or keyboard focus. Escape closes the list and returns focus to the trigger.
 
@@ -43,6 +43,8 @@ Tables use compact cells with inline controls for rows, columns and column width
 
 Image editing shows the source underneath a movable crop frame and eight resize handles. Annotation strokes are stored in source coordinates and remain individually editable after a crop or rotation. Original files stay available for download. Link previews use metadata supplied by sites that allow browser requests. The hostname and working link are visible when the metadata is unavailable.
 
+Recognized internet content has a static preview, provider label, and a permanent link to the original. Only an explicit play or expand action mounts a provider frame. Card headers remain draggable while a player has focus. GitHub cards present the repository description, language and stars when the public API responds. Exports use the static preview.
+
 ## Direct interaction
 
 Double-click card content to edit it in place. Fields grow with the draft, and Enter inserts a checklist item. Clicking outside or moving focus outside commits one history entry. Escape discards the draft. Manual resizing is available when editing is closed.
@@ -61,6 +63,12 @@ Search is available from the top bar and with Ctrl or Command plus K. Results sh
 
 During object movement, show a thin guide between aligned edges or centers. Hold Alt to move freely, or turn off snapping in the board menu. Multi-selection actions offer alignment and equal spacing. Linked note instances share title and text while retaining their own placement and styling. Saving a board as a template captures a reusable, independent snapshot.
 
+Right-click or Shift+F10 opens the object actions. A short Space press previews selected media or a document. Holding Space during a pointer gesture pans. Inbox captures unsorted materials using the canvas tools and sends items to boards through the same object actions. Favorites are listed first in navigation and recent boards. Back and forward return to the saved camera of the corresponding board.
+
 ## Data management
 
 The board and selection menus export the visible arrangement as PNG or a single-page PDF. Capture the work in canvas coordinates and omit selection handles and controls. The application settings show local storage usage and provide the panel placement and snapping preferences. Workspace archives include the original media, document content, nested boards, connections, templates, shared note sources and saved cameras. Validate the archive and show its contents before restoring independent copies. Existing boards and preferences remain available. Applying the archive's preferences is optional.
+
+## Content Studio
+
+The Studio overview prioritizes current projects, upcoming publications and recent materials. The idea bank and production views share project filters. Status changes are available from the project as well as by dragging between Kanban columns. Project details contain script, storyboard, material and task tabs, with linked reference boards using the regular canvas. Calendar dates are optional.

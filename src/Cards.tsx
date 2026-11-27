@@ -12,6 +12,8 @@ import { InlineCardEditor, type InlineEdit } from './InlineCardEditor'
 import { RichPreview } from './richText'
 import { TableCard } from './TableCard'
 import { MediaPlayer } from './MediaPlayer'
+import { SmartEmbed } from './SmartEmbed'
+import type { EmbedMetadata } from './embeds'
 
 function fieldAt(target: EventTarget) {
   return target instanceof Element
@@ -19,7 +21,7 @@ function fieldAt(target: EventTarget) {
     : undefined
 }
 
-export function CanvasCard({ card, selected, connecting, edit, nested, erasing, childCount, onToggle, onOpen, onPdf, onPointer, onResize, onEdit, onCheck }: {
+export function CanvasCard({ card, selected, connecting, edit, nested, erasing, childCount, onToggle, onOpen, onPdf, onEmbed, cacheEmbed, onPointer, onResize, onEdit, onCheck }: {
   card: Card
   selected: boolean
   connecting: boolean
@@ -30,6 +32,8 @@ export function CanvasCard({ card, selected, connecting, edit, nested, erasing, 
   onToggle?: () => void
   onOpen?: () => void
   onPdf?: () => void
+  onEmbed: () => void
+  cacheEmbed: (metadata: EmbedMetadata) => void
   onPointer: (event: PointerEvent) => void
   onResize: (event: PointerEvent) => void
   onEdit: (focus?: InlineEdit['focus']) => void
@@ -40,7 +44,7 @@ export function CanvasCard({ card, selected, connecting, edit, nested, erasing, 
   const source = useImage(card.image)
   const url = safeUrl(card.url)
   const linkImage = card.kind === 'link' && safeUrl(card.linkPreview?.image)?.href
-  const title = card.title || card.linkPreview?.title || url?.hostname.replace(/^www\./, '') || kinds[card.kind]
+  const title = card.title || card.embedMetadata?.title || card.linkPreview?.title || url?.hostname.replace(/^www\./, '') || kinds[card.kind]
   const body = card.body || card.linkPreview?.description
   return (
     <article className={`card card-${card.kind}${selected ? ' selected' : ''}${connecting ? ' connecting' : ''}${edit ? ' editing' : ''}${erasing ? ' erasing' : ''}`}
@@ -67,7 +71,7 @@ export function CanvasCard({ card, selected, connecting, edit, nested, erasing, 
       {card.art ? <Graphic card={card} /> : edit ? <InlineCardEditor card={card} edit={edit} /> : nested ? <>
         <BoardPreview board={nested} />
         <div className="nested-title"><h2>{nested.name}</h2><span>{nested.cards.length}</span></div>
-      </> : card.kind === 'palette' ? <PaletteCard card={card} /> : !isContainer(card) && <>
+      </> : card.kind === 'palette' ? <PaletteCard card={card} /> : card.kind === 'embed' ? <SmartEmbed key={card.url} card={card} open={onEmbed} cache={cacheEmbed} /> : !isContainer(card) && <>
         {card.kind === 'image' && (source
           ? <CardImage className="card-media" source={source} annotations={card.imageAnnotations} view={card.imageView} alt={card.title || 'Изображение на доске'} />
           : <div className="card-media image-empty"><ImagePlus size={27} /></div>)}

@@ -92,7 +92,7 @@ export async function exportObjects(board: Board, cards: Card[], world: HTMLElem
     const copy = view.cloneNode(true) as HTMLElement
     copy.classList.remove('selected', 'connecting', 'editing', 'erasing')
     copy.removeAttribute('data-connection-target')
-    copy.querySelectorAll('.resize-handle, .link-open, .container-toggle, .media-transport, audio, .palette-status').forEach(node => node.remove())
+    copy.querySelectorAll('.resize-handle, .link-open, .container-toggle, .media-transport, .embed-live, .embed-load, .embed-actions, audio, .palette-status').forEach(node => node.remove())
     captureVideo(copy, view)
     for (const image of copy.querySelectorAll<HTMLImageElement>('img')) {
       if (image.hidden) image.remove()

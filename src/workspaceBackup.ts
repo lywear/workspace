@@ -4,6 +4,7 @@ import type { Board, Camera, Card } from './model'
 import { uid } from './model'
 import { isContainer } from './organization'
 import type { SharedNotes } from './sharedNotes'
+import { emptyStudio, type StudioData } from './studio'
 import type { Workspace } from './storage'
 import type { DockEdge } from './ToolSettingsDock'
 
@@ -166,10 +167,14 @@ export async function readBackup(file: File): Promise<WorkspaceSnapshot> {
   const templates = workspace.templates?.map(item => ({ ...item, board: decodeBoard(item.board), branches: item.branches.map(decodeBoard) }))
   const sharedNotes = workspace.sharedNotes as Workspace['sharedNotes']
   verifyBoards(boards, sharedNotes ?? {})
+  const studio=workspace.studio as StudioData|undefined
+  const briefs=[...studio?.ideas??[],...studio?.projects??[]]
+  if(new Set(briefs.map(item=>item.id)).size!==briefs.length||briefs.some(item=>!boards.some(board=>board.id===item.boardId)))
+    throw new Error('В архиве есть неверная ссылка на доску проекта')
   for (const template of templates ?? []) verifyBoards([template.board, ...template.branches], {})
   const viewports = new Map(cameras)
   if (viewports.size !== cameras.length || cameras.some(([id]) => !boards.some(board => board.id === id))) throw new Error('Некорректные данные камеры')
-  return { workspace: { ...workspace, boards, sharedNotes, templates }, cameras: viewports, preferences }
+  return { workspace: { ...workspace, boards, sharedNotes, templates, studio }, cameras: viewports, preferences }
 }
 
 export function mergeBackup(current: Workspace, saved: WorkspaceSnapshot) {
@@ -198,9 +203,15 @@ export function mergeBackup(current: Workspace, saved: WorkspaceSnapshot) {
     })),
   }))
   const importedCameras = new Map([...saved.cameras].map(([id, camera]) => [boardIds.get(id)!, camera]))
+  const previousStudio=current.studio??emptyStudio
+  const sourceStudio=saved.workspace.studio??emptyStudio
+  const studioIds=remap([...previousStudio.ideas,...previousStudio.projects].map(i=>i.id),[...sourceStudio.ideas,...sourceStudio.projects].map(i=>i.id))
+  const copyBrief=<T extends {id:string;boardId:string}>(item:T)=>({...item,id:studioIds.get(item.id)!,boardId:boardIds.get(item.boardId)!})
+  const studioRoute=saved.workspace.active.startsWith('studio:')?studioIds.get(saved.workspace.active.slice(7)):undefined
   const workspace: Workspace = {
     boards: [...current.boards, ...boards],
-    active: boardIds.get(saved.workspace.active) ?? current.active,
+    active: boardIds.get(saved.workspace.active) ?? (studioRoute?'studio:'+studioRoute:current.active),
+    studio:{ideas:[...previousStudio.ideas,...sourceStudio.ideas.map(copyBrief)],projects:[...previousStudio.projects,...sourceStudio.projects.map(copyBrief)]},
     sharedNotes: { ...previous, ...Object.fromEntries(Object.entries(notes).map(([id, value]) => [noteIds.get(id)!, value])) },
     templates: [...current.templates ?? [], ...(saved.workspace.templates ?? []).map(item => ({ ...item, id: templateIds.get(item.id)! }))],
   }

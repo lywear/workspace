@@ -1,3 +1,37 @@
+# Workspace 0.6
+
+## Plan
+
+1. Recognize links, load official embeds on demand, and include static previews and metadata in existing workflows.
+2. Refine the tools rail, previews, object actions, board navigation and Inbox.
+3. Build Content Studio around structured projects and linked reference boards.
+
+## Stage 1
+
+- Recognize YouTube watch, short and Shorts URLs, Pinterest public pins, Vimeo, Spotify, SoundCloud, Figma, public GitHub repositories and direct image URLs.
+- Added paste, add-menu and conversion paths. Official frames load after an explicit action and can open inline or in a full-size viewer. The original link stays available throughout.
+- Cached public metadata appears in search and archives. Exports capture the static preview and omit the player frame. Converting an existing link preserves its card ID and works with undo/redo.
+
+The production build and Chromium scenarios passed, including lazy loading of official frame URLs, blocked source fallback, conversion, search, PNG export, archive restore and reload. The browser scenarios use controlled provider responses. GitHub, Pinterest, Vimeo metadata and Spotify endpoints also responded to direct network checks. The test environment blocked the YouTube metadata request at its network boundary.
+
+## Stage 2
+
+- Redesigned the left tool-settings position as a compact rail with a right-opening option menu, swatches and numeric controls.
+- Space opens a selected media item or document on a tap. Holding Space and dragging pans the board. Right-click and Shift+F10 open the shared object actions with Morph Highlight.
+- Inbox uses the canvas and existing card types. Copying a material to another board makes an independent item. Moving preserves its ID unless the target already uses that ID. Undo or redo from the originating board updates both sides. Favorites and board cameras persist, and window navigation supports back and forward.
+
+Chromium confirmed preview versus pan, the rail and popup position, keyboard and mouse context actions, transfers with stable IDs, undo/redo, favorites, Inbox and navigation through cards and boards. TypeScript/Vite build and path check passed.
+
+## Stage 3
+
+- Added Content Studio with project overview, idea bank, filters, production Kanban, and a monthly publication calendar. Four project templates supply format-specific checklists.
+- Projects reuse the rich-text editor for three script sections. Storyboard scenes can be reordered by drag or keyboard-accessible buttons, and reuse images and video from a linked reference board. Ideas preserve their materials when promoted to projects.
+- Studio has content undo/redo. Global search opens matching projects, and archives restore projects with remapped reference boards and their original media. Existing workspace records without studio data load with an empty studio.
+
+Chromium passed idea conversion, script editing, scene media and ordering, tasks, Kanban, calendar, global search, reference boards, reload, and archive recovery. The package and lockfile are set to 0.6.0. The local Firefox process could not start in the sandboxed graphics environment, and the CI browser installation failed before the test ran. The Firefox smoke scenario remains available in the manual workflow and in `scripts/firefox-smoke.mjs`.
+
+The final local Chromium benchmark used 600 cards and 599 connections. It recorded 9 of 240 frame intervals over 25 ms in 0.6 versus 68 in 0.5. This is one scripted measurement.
+
 # Workspace 0.5
 
 ## Plan

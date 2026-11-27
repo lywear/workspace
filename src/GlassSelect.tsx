@@ -1,12 +1,12 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Check, ChevronDown } from 'lucide-react'
 import { useSpringSurface } from './springSurface'
 import { useVerticalMorph } from './verticalMorph'
 
 export type SelectOption<T> = { value: T; label: string }
 
-export function GlassSelect<T extends string>({ label, value, options, change, disabled }: {
-  label: string; value: T; options: readonly SelectOption<T>[]; change: (value: T) => void; disabled?: boolean
+export function GlassSelect<T extends string>({ label, value, options, change, disabled, compactIcon }: {
+  label: string; value: T; options: readonly SelectOption<T>[]; change: (value: T) => void; disabled?: boolean; compactIcon?: ReactNode
 }) {
   const anchor = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
@@ -28,6 +28,15 @@ export function GlassSelect<T extends string>({ label, value, options, change, d
       const below = Math.max(0, window.innerHeight - rect.bottom - 2 * inset)
       const above = Math.max(0, rect.top - 2 * inset)
       const contentHeight = Math.min(330, list.scrollHeight + 2)
+      if (compactIcon && button.closest('[data-edge="left"]') && window.innerWidth - rect.right >= 162) {
+        list.dataset.side = 'right'
+        list.style.minWidth = '144px'
+        list.style.maxHeight = `${Math.min(330, window.innerHeight - 16)}px`
+        const width = list.offsetWidth
+        list.style.left = `${Math.max(inset, Math.min(rect.right + inset, window.innerWidth - width - inset))}px`
+        list.style.top = `${Math.max(inset, Math.min(rect.top, window.innerHeight - list.offsetHeight - inset))}px`
+        return
+      }
       const prefersUp = button.closest('[data-edge="bottom"]') !== null
       const upward = (prefersUp || below < contentHeight) && (above >= contentHeight || above > below)
       const maxHeight = Math.min(330, upward ? above : below)
@@ -48,7 +57,7 @@ export function GlassSelect<T extends string>({ label, value, options, change, d
     window.addEventListener('resize', place)
     window.addEventListener('scroll', place, true)
     return () => { observer.disconnect(); window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true) }
-  }, [menu, open])
+  }, [compactIcon, menu, open])
   useVerticalMorph(menu, '.glass-option', '[aria-selected="true"]', open ? value : false)
 
   useEffect(() => {
@@ -98,11 +107,11 @@ export function GlassSelect<T extends string>({ label, value, options, change, d
     if (open) rows[next]?.scrollIntoView({ block: 'nearest' })
   }
 
-  return <div className="glass-select" onKeyDown={navigate}>
+  return <div className="glass-select" data-compact-option={compactIcon ? true : undefined} onKeyDown={navigate}>
     <button ref={anchor} className="glass-select-trigger" type="button" role="combobox" aria-label={label}
-      aria-controls={id} aria-haspopup="listbox" aria-expanded={open} disabled={disabled || !options.length}
+      title={compactIcon ? options.find(option => option.value === value)?.label : undefined} aria-controls={id} aria-haspopup="listbox" aria-expanded={open} disabled={disabled || !options.length}
       onClick={() => setOpen(!open)}>
-      <span>{options.find(option => option.value === value)?.label}</span><ChevronDown size={14} aria-hidden="true" />
+      {compactIcon && <i className="glass-compact-icon" aria-hidden="true">{compactIcon}</i>}<span>{options.find(option => option.value === value)?.label}</span><ChevronDown size={14} aria-hidden="true" />
     </button>
     <div id={id} ref={menu} popover="manual" className="glass-list spring-surface" role="listbox" aria-label={label} aria-hidden={!open} inert={!open} data-overlay>
       <div className="menu-highlight" data-morph-marker aria-hidden="true" hidden />
