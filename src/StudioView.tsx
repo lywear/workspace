@@ -1,10 +1,11 @@
 import { Suspense, useEffect, useRef, useState, type ReactNode, type FormEvent } from 'react'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, FileUp, FolderKanban, Link2, Plus, Redo2, Undo2, X } from 'lucide-react'
 import { GlassSelect } from './GlassSelect'
+import { ObjectMenu } from './ObjectMenu'
 import { useVerticalMorph } from './verticalMorph'
 import { WorkspaceDialog } from './ProductivityDialogs'
 import { RichEditor } from './DocumentEditor'
-import { plainRichText, RichPreview } from './richText'
+import { plainRichText } from './richText'
 import { CardImage } from './CardMedia'
 import { MediaPlayer } from './MediaPlayer'
 import { useImage } from './useImage'
@@ -33,14 +34,18 @@ function MaterialImage({card}:{card:Card}) {
 
 export default function Studio({data,boards,active,go,openMaterial,commit,undo,redo,canUndo,canRedo}:Props) {
   const [view,setView]=useState<'projects'|'ideas'|'kanban'|'calendar'>('projects')
+  const [selected,setSelected]=useState<string[]>([])
+  const [context,setContext]=useState<{id:string;x:number;y:number;status?:boolean}>()
+  const [box,setBox]=useState<{x:number;y:number;endX:number;endY:number}>()
+  const boxStart=useRef<{x:number;y:number}|null>(null)
   const [query,setQuery]=useState('')
+  const [quickIdea,setQuickIdea]=useState('')
   const [platform,setPlatform]=useState<Platform|'all'>('all')
   const [status,setStatus]=useState<Status|'all'>('all')
   const [category,setCategory]=useState('all')
   const [create,setCreate]=useState<'project'|'idea'>()
   const [ideaId,setIdea]=useState<string>()
   const [tab,setTab]=useState<'script'|'scenes'|'materials'|'tasks'>('script')
-  const [part,setPart]=useState<ScriptPart>()
   const [month,setMonth]=useState(()=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth(),1)})
   const project=data.projects.find(p=>active==='studio:'+p.id)
   const idea=active==='studio'&&view==='ideas'?data.ideas.find(i=>i.id===ideaId):undefined
@@ -76,11 +81,28 @@ export default function Studio({data,boards,active,go,openMaterial,commit,undo,r
     scenes.splice(at,0,...scenes.splice(from,1))
     updateProject(project.id,{scenes})
   }
+  const picked=context&&(data.projects.find(p=>p.id===context.id)||data.ideas.find(i=>i.id===context.id))
+  const contextProject=picked&&data.projects.find(p=>p.id===picked.id)
+  function duplicate(source:Brief) {
+    const original=boards.get(source.boardId), boardId=uid()
+    const board:Board=original?{...original,id:boardId,name:original.name+' · копия',updated:Date.now()}:{id:boardId,name:source.title+' · Референсы',color:'#888888',updated:Date.now(),cards:[],connections:[]}
+    const id=uid(), title=source.title+' · копия'
+    const project=data.projects.find(p=>p.id===source.id)
+    if(project)commit({...data,projects:[...data.projects,{...project,id,title,boardId,scenes:project.scenes.map(s=>({...s,id:uid()})),tasks:project.tasks.map(t=>({...t,id:uid()}))}]},board)
+    else commit({...data,ideas:[...data.ideas,{...source,id,title,boardId}]},board)
+  }
   const dayKey=(d:number)=>[month.getFullYear(),String(month.getMonth()+1).padStart(2,'0'),String(d).padStart(2,'0')].join('-')
   const today=new Date()
   const todayKey=[today.getFullYear(),String(today.getMonth()+1).padStart(2,'0'),String(today.getDate()).padStart(2,'0')].join('-')
   const upcoming=projects.filter(p=>p.date>=todayKey&&p.status!=='published').sort((a,b)=>a.date.localeCompare(b.date))
-  return <div className="studio" onKeyDown={e=>{
+  function card(entry:Brief) {
+    const p=data.projects.find(project=>project.id===entry.id)
+    const cover=boards.get(entry.boardId)?.cards.find(c=>c.kind==='image'&&c.image)
+    return <StudioCard key={entry.id} entry={entry} project={p} cover={cover} selected={selected.includes(entry.id)}
+      choose={multi=>setSelected(old=>multi?(old.includes(entry.id)?old.filter(id=>id!==entry.id):[...old,entry.id]):[entry.id])}
+      open={()=>p?select(p):setIdea(entry.id)} context={(x,y)=>{if(!selected.includes(entry.id))setSelected([entry.id]);setContext({id:entry.id,x,y})}}/>
+  }
+  return <div className="studio" onPointerDown={e=>{if(e.button!==0 || !(e.target as HTMLElement).matches('.studio-card-grid'))return;boxStart.current={x:e.clientX,y:e.clientY};e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(boxStart.current)setBox({...boxStart.current,endX:e.clientX,endY:e.clientY})}} onPointerUp={e=>{if(!boxStart.current)return;const start=boxStart.current;boxStart.current=null;if(Math.abs(start.x-e.clientX)+Math.abs(start.y-e.clientY)>8){const left=Math.min(start.x,e.clientX),right=Math.max(start.x,e.clientX),top=Math.min(start.y,e.clientY),bottom=Math.max(start.y,e.clientY);setSelected([...e.currentTarget.querySelectorAll<HTMLElement>('[data-studio-card]')].filter(el=>{const r=el.getBoundingClientRect();return r.right>=left&&r.left<=right&&r.bottom>=top&&r.top<=bottom}).map(el=>el.dataset.studioCard!))}setBox(undefined)}} onKeyDown={e=>{
     if((e.ctrlKey||e.metaKey)&&e.code==='KeyZ'&&!(e.target as Element).closest('input,textarea,[contenteditable],dialog,[role=listbox]')) {
       e.preventDefault();if(e.shiftKey)redo();else undo()
     }
@@ -101,10 +123,13 @@ export default function Studio({data,boards,active,go,openMaterial,commit,undo,r
         <GlassSelect label="Фильтр тематики" value={category} options={[{...all,label:'Все тематики'},...categories.map(value=>({value,label:value}))]} change={setCategory}/>
         {view!=='ideas'&&<GlassSelect label="Фильтр статуса" value={status} options={[{...all,label:'Все статусы'},...statuses]} change={setStatus}/>}
       </div>
+      {view==='projects'&&<form className="studio-inline studio-quick-idea" onSubmit={e=>{e.preventDefault();if(!quickIdea.trim())return;const {board,brief}=newBrief(quickIdea.trim(),'tiktok');commit({...data,ideas:[...data.ideas,brief]},board);setQuickIdea('')}}>
+        <input aria-label="Быстрая идея" placeholder="Записать идею…" value={quickIdea} onChange={e=>setQuickIdea(e.target.value)}/><button className="button" type="submit"><Plus size={16}/> Добавить идею</button>
+      </form>}
       {view==='projects'&&<div className="studio-overview"><section><h2>Активные проекты</h2>
-        {projects.filter(p=>p.status!=='published').map(p=><ProjectRow key={p.id} project={p} open={()=>select(p)}/>)}
+        <div className="studio-card-grid">{projects.filter(p=>p.status!=='published').map(p=>card(p))}</div>
         {!projects.some(p=>p.status!=='published')&&<p className="studio-empty">Активных проектов нет.</p>}
-        {projects.some(p=>p.status==='published')&&<><h2>Опубликованные</h2>{projects.filter(p=>p.status==='published').map(p=><ProjectRow key={p.id} project={p} open={()=>select(p)}/>)}</>}
+        {projects.some(p=>p.status==='published')&&<><h2>Опубликованные</h2><div className="studio-card-grid">{projects.filter(p=>p.status==='published').map(p=>card(p))}</div></>}
       </section><section><h2>Ближайшие публикации</h2>
         {upcoming.slice(0,6).map(p=><ProjectRow key={p.id} project={p} open={()=>select(p)}/>)}
         {!upcoming.length&&<p className="studio-empty">Публикации ещё не запланированы.</p>}
@@ -112,8 +137,7 @@ export default function Studio({data,boards,active,go,openMaterial,commit,undo,r
         {(() => { const recent=projects.map(p=>boards.get(p.boardId)).filter((b): b is Board=>Boolean(b)).sort((a,b)=>b.updated-a.updated).flatMap(b=>[...b.cards].reverse().map(card=>({b,card}))).slice(0,6)
           return recent.length?recent.map(({b,card})=><button className="studio-row" key={b.id+card.id} onClick={()=>openMaterial(b.id,card.id)}><strong>{materialName(card)}</strong><span>{b.name}</span></button>):<p className="studio-empty">Материалы проекта появятся здесь.</p> })()}
       </section></div>}
-      {view==='ideas'&&<section className="studio-list">{data.ideas.filter(match).map(i=><button className="studio-row" key={i.id} onClick={()=>setIdea(i.id)}>
-        <strong>{i.title}</strong><span>{labelOf(platforms,i.platform)} {i.category&&'· '+i.category} {i.tags&&'· '+i.tags}</span></button>)}
+      {view==='ideas'&&<section className="studio-card-grid">{data.ideas.filter(match).map(i=>card(i))}
         {!data.ideas.some(match)&&<p className="studio-empty">Нет идей по выбранным условиям.</p>}</section>}
       {view==='kanban'&&<div className="studio-kanban">{statuses.map(column=><section key={column.value} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();changeStatus(e.dataTransfer.getData('text/plain'),column.value)}}>
         <h2>{column.label}</h2>{projects.filter(p=>p.status===column.value).map(p=><ProjectRow key={p.id} project={p} open={()=>select(p)} draggable/>)}
@@ -126,7 +150,7 @@ export default function Studio({data,boards,active,go,openMaterial,commit,undo,r
             {projects.filter(p=>p.date===dayKey(i+1)).map(p=><button key={p.id} onClick={()=>select(p)}>{p.title}</button>)}</div>)}</div>
       </section>}
     </> : <>
-      <div className="studio-fields" key={item.id}>
+      <details className="studio-about" key={item.id}><summary>О проекте</summary><div className="studio-fields">
         <Field label="Название" value={item.title} save={title=>{if(title.trim())updateBrief({title:title.trim()})}}/>
         <div className="field">Платформа<GlassSelect label="Платформа" value={item.platform} options={platforms} change={platform=>updateBrief({platform})}/></div>
         <Field label="Тематика" value={item.category} save={category=>updateBrief({category})}/>
@@ -135,19 +159,19 @@ export default function Studio({data,boards,active,go,openMaterial,commit,undo,r
         <div className="field">Статус<GlassSelect label="Статус" value={project.status} options={statuses} change={status=>changeStatus(project.id,status)}/></div>
         <Field label="Дата публикации" type="date" value={project.date} save={date=>updateProject(project.id,{date})}/></>}
         <Field label="Описание" multiline value={item.description} save={description=>updateBrief({description})}/>
-      </div>
+      </div></details>
       {idea&&<button className="button primary" onClick={()=>{const p=makeProject(idea,idea.platform==='tiktok'?'short':'long');commit({ideas:data.ideas.filter(i=>i.id!==idea.id),projects:[...data.projects,p]});setIdea(undefined);select(p)}}>Преобразовать в проект</button>}
       {project&&<StudioTabs label="Разделы проекта" active={tab}>{([{id:'script',name:'Сценарий'},{id:'scenes',name:'Раскадровка'},{id:'materials',name:'Материалы'},{id:'tasks',name:'Задачи'}] as const).map(t=>
         <button className="button" key={t.id} aria-pressed={tab===t.id} onClick={()=>setTab(t.id)}>{t.name}</button>)}</StudioTabs>}
-      {project&&tab==='script'&&<div className="studio-list">{scriptParts.map(s=><section className="studio-script" key={s.value}><div><h2>{s.label}</h2><button className="button" onClick={()=>setPart(s.value)}>Редактировать</button></div>
-        {project.script[s.value]?.richText?<RichPreview content={project.script[s.value]!.richText!}/>:<p>{project.script[s.value]?.body||'Текст ещё не добавлен.'}</p>}</section>)}</div>}
-      {project&&tab==='scenes'&&<section className="studio-list">
+      {project&&tab==='script'&&<div className="studio-list">{scriptParts.map(s=><InlineScript key={project.id+':'+s.value+':'+JSON.stringify(project.script[s.value]??null)} label={s.label} value={project.script[s.value]} save={value=>updateProject(project.id,{script:{...project.script,[s.value]:value}})}/>)}</div>}
+      {project&&tab==='scenes'&&<section className="studio-storyboard">
         <button className="button" onClick={()=>updateProject(project.id,{scenes:[...project.scenes,newScene()]})}><Plus size={16}/> Добавить сцену</button>
         {project.scenes.map((s,i)=><section className="studio-scene" key={s.id} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();moveScene(e.dataTransfer.getData('text/plain'),i)}}>
           <header><strong draggable onDragStart={e=>e.dataTransfer.setData('text/plain',s.id)}>Сцена {i+1}</strong>
             <button className="icon-button" aria-label="Поднять сцену" disabled={!i} onClick={()=>moveScene(s.id,i-1)}><ArrowUp size={15}/></button>
             <button className="icon-button" aria-label="Опустить сцену" disabled={i===project.scenes.length-1} onClick={()=>moveScene(s.id,i+1)}><ArrowDown size={15}/></button>
             <button className="icon-button" aria-label="Удалить сцену" onClick={()=>updateProject(project.id,{scenes:project.scenes.filter(x=>x.id!==s.id)})}><X size={15}/></button></header>
+          <div className="studio-frame">{board?.cards.some(c=>c.id===s.mediaId) ? board.cards.filter(c=>c.id===s.mediaId).map(card=><MaterialImage key={card.id} card={card}/>) : <span>Добавьте изображение или видео кадра</span>}</div>
           <div className="studio-fields">
             <Field label="Название сцены" value={s.title} save={title=>updateScene(s.id,{title})}/>
             <Field label="Длительность, сек." type="number" value={String(s.duration)} save={value=>updateScene(s.id,{duration:Math.max(0,Number(value)||0)})}/>
@@ -158,11 +182,10 @@ export default function Studio({data,boards,active,go,openMaterial,commit,undo,r
             options={[{value:'',label:'Без медиа'},...(board?.cards.filter(c=>c.kind==='image'||c.kind==='video').map(c=>({value:c.id,label:materialName(c)}))??[])]}
             change={mediaId=>updateScene(s.id,{mediaId:mediaId||undefined})}/>
           {board&&<FileInput label="Загрузить кадр" accept="image/*,video/*" add={file=>addMaterial(file,s)}/>}</div>
-          {board?.cards.filter(c=>c.id===s.mediaId).map(card=><MaterialImage key={card.id} card={card}/>)}
         </section>)}
       </section>}
       {(idea||project&&tab==='materials')&&<section className="studio-list">
-        <div className="studio-actions"><button className="button" disabled={!board} onClick={()=>go(item.boardId)}><FolderKanban size={16}/> Доска референсов</button>
+        <div className="studio-actions">{!board&&<button className="button" onClick={()=>{const created=newBrief(item.title,item.platform).board;commit(project?{...data,projects:data.projects.map(p=>p.id===project.id?{...p,boardId:created.id}:p)}:{...data,ideas:data.ideas.map(i=>i.id===item.id?{...i,boardId:created.id}:i)},created)}}>Создать доску референсов</button>}<button className="button" disabled={!board} onClick={()=>go(item.boardId)}><FolderKanban size={16}/> Доска референсов</button>
           {board&&<FileInput label="Прикрепить файл" add={file=>addMaterial(file)}/>}</div>
         {board&&<LinkInput add={value=>addMaterial(value)}/>}
         {board?.cards.map(c=><button className="studio-row" key={c.id} onClick={()=>openMaterial(board.id,c.id)}><strong>{materialName(c)}</strong><span>{kinds[c.kind]}</span></button>)}
@@ -171,14 +194,31 @@ export default function Studio({data,boards,active,go,openMaterial,commit,undo,r
         {project.tasks.map(task=><div className="studio-task" key={task.id}><label><input type="checkbox" checked={task.done} onChange={()=>updateProject(project.id,{tasks:project.tasks.map(t=>t.id===task.id?{...t,done:!t.done}:t)})}/>{task.text}</label>
           <button className="icon-button" aria-label={'Удалить задачу '+task.text} onClick={()=>updateProject(project.id,{tasks:project.tasks.filter(t=>t.id!==task.id)})}><X size={15}/></button></div>)}</section>}
     </>}
+    {box&&<div className="studio-selection-box" style={{left:Math.min(box.x,box.endX),top:Math.min(box.y,box.endY),width:Math.abs(box.endX-box.x),height:Math.abs(box.endY-box.y)}}/>}
+    <ObjectMenu position={context} close={()=>setContext(undefined)} actions={!picked?[]:context?.status&&contextProject?statuses.map(option=>({title:option.label,action:()=>commit({...data,projects:data.projects.map(p=>selected.includes(p.id)?{...p,status:option.value}:p)})})):[
+      {title:'Открыть',action:()=>contextProject?select(contextProject):setIdea(picked.id)},
+      {title:'Переименовать',action:()=>{const title=window.prompt('Название',picked.title)?.trim();if(title)commit({...data,projects:data.projects.map(p=>p.id===picked.id?{...p,title}:p),ideas:data.ideas.map(i=>i.id===picked.id?{...i,title}:i)})}},
+      {title:'Дублировать',action:()=>duplicate(picked)},
+      ...(contextProject?[{title:'Изменить статус',action:()=>setContext({...context!,status:true})}]:[]),
+      {title:'Удалить',danger:true,action:()=>{if(window.confirm('Удалить выбранные проекты и идеи? Доски материалов сохранятся.')){commit({...data,projects:data.projects.filter(p=>!selected.includes(p.id)),ideas:data.ideas.filter(i=>!selected.includes(i.id))});setSelected([])}}},
+    ]}/>
     {create&&<CreateDialog kind={create} close={()=>setCreate(undefined)} create={(title,platform,format)=>{
       const {board,brief}=newBrief(title,platform)
       if(create==='idea'){commit({...data,ideas:[...data.ideas,brief]},board);setIdea(brief.id)}
       else {const p=makeProject(brief,format);commit({...data,projects:[...data.projects,p]},board);select(p)}
       setCreate(undefined)
     }}/>}
-    {project&&part&&<ScriptDialog key={part} part={part} value={project.script[part]} close={()=>setPart(undefined)} save={value=>{updateProject(project.id,{script:{...project.script,[part]:value}});setPart(undefined)}}/>}
+
   </div>
+}
+
+function StudioCard({entry,project,cover,selected,choose,open,context}:{entry:Brief;project?:Project;cover?:Card;selected:boolean;choose:(multi:boolean)=>void;open:()=>void;context:(x:number,y:number)=>void}) {
+ const src=useImage(cover?.image)
+ const done=project?.tasks.filter(t=>t.done).length??0, total=project?.tasks.length??0
+ return <button type="button" data-studio-card={entry.id} className="studio-card" aria-pressed={selected} onClick={e=>{if(e.ctrlKey||e.metaKey||e.shiftKey)choose(true);else if(e.detail===0)open();else choose(false)}} onDoubleClick={open} onContextMenu={e=>{e.preventDefault();context(e.clientX,e.clientY)}}>
+  <div className="studio-card-cover">{src&&cover?<CardImage className="studio-cover-image" source={src} alt="" view={cover.imageView} annotations={cover.imageAnnotations}/>:<FolderKanban size={28}/>}</div>
+  <div className="studio-card-body"><strong>{entry.title}</strong><span>{project?labelOf(statuses,project.status):'Идея'}</span>{project&&<><progress value={done} max={total||1}/><small>Задачи: {done} / {total}</small></>}</div>
+ </button>
 }
 
 function StudioTabs({label,active,children}:{label:string;active:string;children:ReactNode}) {
@@ -217,11 +257,13 @@ function CreateDialog({kind,close,create}:{kind:'idea'|'project';close:()=>void;
   <footer className="backup-actions"><button type="button" className="button" onClick={close}>Отмена</button><button className="button primary">Создать</button></footer>
  </form></WorkspaceDialog>
 }
-function ScriptDialog({part,value,close,save}:{part:ScriptPart;value:Project['script'][ScriptPart];close:()=>void;save:(value:NonNullable<Project['script'][ScriptPart]>)=>void}) {
- const [draft,setDraft]=useState(value??{body:''})
- const [initial]=useState(()=>value?.richText??plainRichText(value?.body??''))
- return <WorkspaceDialog title={labelOf(scriptParts,part)!} close={close} className="studio-script-dialog">
-  <div className="settings-content"><Suspense fallback={<p role="status">Загружаем редактор…</p>}><RichEditor value={initial} onChange={(richText,body)=>setDraft({richText,body})}/></Suspense>
-  <footer className="backup-actions"><button className="button" onClick={close}>Отмена</button><button className="button primary" onClick={()=>save(draft)}>Сохранить</button></footer></div>
- </WorkspaceDialog>
+function InlineScript({label,value,save}:{label:string;value:Project['script'][ScriptPart];save:(value:NonNullable<Project['script'][ScriptPart]>)=>void}) {
+ const initial=useRef(value?.richText??plainRichText(value?.body??''))
+ const draft=useRef(value??{body:''})
+ const dirty=useRef(false)
+ const latest=useRef(save);latest.current=save
+ const flush=()=>{if(dirty.current){dirty.current=false;latest.current(draft.current)}}
+ return <section className="studio-script" onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))flush()}}><h2>{label}</h2>
+  <Suspense fallback={<p role="status">Загружаем редактор…</p>}><RichEditor value={initial.current} onChange={(richText,body)=>{draft.current={richText,body};dirty.current=true}}/></Suspense>
+ </section>
 }

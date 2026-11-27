@@ -11,6 +11,7 @@ import { SearchDialog, ShortcutsDialog, WorkspaceDialog } from './ProductivityDi
 import { readSnap, writeSnap } from './preferences'
 import { GlassSelect } from './GlassSelect'
 import { useVerticalMorph } from './verticalMorph'
+import { useSpringSurface } from './springSurface'
 import { readDockEdge, writeDockEdge } from './ToolSettingsDock'
 import { fromTemplate, saveTemplate, starterTemplates, type BoardTemplate } from './templates'
 import { contentMatches, resolveNotes, stripSharedContent, type NoteChange, type NoteContent, type SharedNotes } from './sharedNotes'
@@ -401,7 +402,10 @@ export default function App() {
       else setBoards(current => current.map(item => item.id === id ? { ...item, name, updated: Date.now() } : item))
     } else if (dialog?.type === 'delete') {
       const id = dialog.board.id
-      if ([...studio.ideas,...studio.projects].some(item=>item.boardId===id)) {setDialog(undefined);return}
+      if ([...studio.ideas,...studio.projects].some(item=>item.boardId===id)) {
+        setStudio(current=>({ideas:current.ideas.map(i=>i.boardId===id?{...i,boardId:''}:i),projects:current.projects.map(p=>p.boardId===id?{...p,boardId:'',scenes:p.scenes.map(scene=>({...scene,mediaId:undefined}))}:p)}))
+        studioHistory.current={past:[],future:[]}
+      }
       const parent = parents.get(id)
       if (parent) {
         apply(current => removeCards(current, current.cards.filter(card => card.boardId === id).map(card => card.id), ''), undefined, parent)
@@ -479,15 +483,15 @@ export default function App() {
             <button className="icon-button" aria-label="Настройки Workspace" title="Настройки Workspace" onClick={() => { setBoardMenu(false); setPanel('settings') }}><Settings2 size={17} /></button>
           </div>}
           {board && <><span className="topbar-divider" /><button className="icon-button board-settings" aria-label="Меню доски" title="Меню доски" aria-expanded={Boolean(boardMenu)} onClick={event => { boardMenuTrigger.current = event.currentTarget; setBoardMenu(boardMenu ? false : 'topbar') }}><Ellipsis size={20} /></button></>}
-          {boardMenu && board && <>
-            <button className="dismiss-menu" aria-label="Закрыть меню доски" onClick={() => setBoardMenu(false)} />
-            <BoardMenu trigger={boardMenuTrigger}>
+          {board && <>
+            {boardMenu && <button className="dismiss-menu" aria-label="Закрыть меню доски" onClick={() => setBoardMenu(false)} />}
+            <BoardMenu trigger={boardMenuTrigger} open={Boolean(boardMenu)}>
               {board.id !== inboxId && <button ref={firstBoardAction} onClick={() => { setDialog({ type: 'rename', board }); setBoardMenu(false) }}><Pencil size={16} /> Переименовать</button>}
               {board.id !== inboxId && <button onClick={() => toggleFavorite(board.id)}><Star size={16} /> {board.favorite ? 'Убрать из избранного' : 'Добавить в избранное'}</button>}
               <button type="button" role="menuitemcheckbox" aria-checked={snapObjects} onClick={() => changeSnap(!snapObjects)}><span className="menu-check" aria-hidden="true">{snapObjects && <Check size={12} />}</span>Привязка объектов</button>
               <button onClick={() => { setDialog({ type: 'template', board }); setBoardMenu(false) }}><Layers3 size={16} /> Сохранить как шаблон</button>
               <button onClick={() => { setBoardMenu(false); setExportBoard(board.id) }}><Download size={16} /> Экспорт доски</button>
-              {board.id !== inboxId && ![...studio.ideas,...studio.projects].some(item=>item.boardId===board.id) && <button className="danger-text" onClick={() => { setDialog({ type: 'delete', board }); setBoardMenu(false) }}><Trash2 size={16} /> Удалить доску</button>}
+              {board.id !== inboxId && <button className="danger-text" onClick={() => { setDialog({ type: 'delete', board }); setBoardMenu(false) }}><Trash2 size={16} /> Удалить доску</button>}
             </BoardMenu>
           </>}
         </div>
@@ -518,7 +522,7 @@ export default function App() {
     </WorkspaceDialog>}>
       <DataSettings close={() => setPanel(undefined)} snap={snapObjects} setSnap={changeSnap} snapshot={snapshot} restore={importBackup} />
     </Suspense>}
-    {dialog && <BoardForm value={dialog} templates={availableTemplates} onClose={() => setDialog(undefined)} onSubmit={submitBoard} />}
+    {dialog && <BoardForm reference={dialog.type==='delete' && [...studio.ideas,...studio.projects].some(item=>item.boardId===dialog.board.id)} value={dialog} templates={availableTemplates} onClose={() => setDialog(undefined)} onSubmit={submitBoard} />}
   </div>
 }
 
@@ -540,26 +544,30 @@ function Home({ boards, navigate, create }: { boards: Board[]; navigate: (id: st
   </div>
 }
 
-function BoardMenu({trigger,children}:{trigger:React.RefObject<HTMLButtonElement | null>;children:React.ReactNode}) {
-  const menu=useRef<HTMLDivElement>(null)
+function BoardMenu({trigger,children,open}:{trigger:React.RefObject<HTMLButtonElement | null>;children:React.ReactNode;open:boolean}) {
+  const menu=useSpringSurface(open)
   useVerticalMorph(menu, 'button', '[data-no-default]', true)
   useLayoutEffect(()=>{
     const place=()=>{
       const anchor=trigger.current, panel=menu.current
       if(!anchor || !panel)return
       const rect=anchor.getBoundingClientRect(), inset=8
-      const x=rect.right+inset+panel.offsetWidth <= innerWidth-inset ? rect.right+inset : rect.left-panel.offsetWidth-inset
+      const sidebar=anchor.closest('.sidebar')?.getBoundingClientRect()
+      const right=sidebar ? sidebar.right : rect.right
+      panel.style.maxWidth=sidebar ? `${Math.max(40,innerWidth-right-2*inset)}px` : 'calc(100vw - 16px)'
+      const x=right+inset+panel.offsetWidth <= innerWidth-inset ? right+inset : (sidebar ? right+inset : rect.left-panel.offsetWidth-inset)
       panel.style.left=`${Math.max(inset,Math.min(x,innerWidth-panel.offsetWidth-inset))}px`
       panel.style.top=`${Math.max(inset,Math.min(rect.top,innerHeight-panel.offsetHeight-inset))}px`
     }
-    place(); window.addEventListener('resize',place); window.addEventListener('scroll',place,true)
-    return ()=>{window.removeEventListener('resize',place);window.removeEventListener('scroll',place,true)}
-  },[trigger])
-  return <div ref={menu} className="popover board-menu" id="workspace-board-menu"><div className="menu-highlight" data-morph-marker aria-hidden="true" hidden/>{children}</div>
+    place(); const observer=new ResizeObserver(place); const sidebar=trigger.current?.closest('.sidebar'); if(sidebar)observer.observe(sidebar)
+    window.addEventListener('resize',place); window.addEventListener('scroll',place,true)
+    return ()=>{observer.disconnect();window.removeEventListener('resize',place);window.removeEventListener('scroll',place,true)}
+  },[trigger,open,menu])
+  return <div ref={menu} aria-hidden={!open} inert={!open} className="popover board-menu" id="workspace-board-menu"><div className="menu-highlight" data-morph-marker aria-hidden="true" hidden/>{children}</div>
 }
 
-function BoardForm({ value, templates, onClose, onSubmit }: {
-  value: BoardDialog; templates: BoardTemplate[]; onClose: () => void; onSubmit: (name: string, templateId?: string) => void
+function BoardForm({ value, templates, onClose, onSubmit, reference }: {
+  reference:boolean; value: BoardDialog; templates: BoardTemplate[]; onClose: () => void; onSubmit: (name: string, templateId?: string) => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [name, setName] = useState(value.type === 'rename' || value.type === 'template' ? value.board.name : '')
@@ -569,7 +577,7 @@ function BoardForm({ value, templates, onClose, onSubmit }: {
   return <dialog ref={dialog} className="dialog" onCancel={event => { event.preventDefault(); onClose() }}>
     <form onSubmit={event => { event.preventDefault(); if (value.type === 'delete' || name.trim()) onSubmit(name.trim(), template) }}>
       <div className="dialog-heading"><FolderKanban size={19} /><h2>{title}</h2><button type="button" className="icon-button" onClick={onClose} aria-label="Закрыть"><X size={17} /></button></div>
-      {value.type === 'delete' ? <p className="muted">Доска «{value.board.name}» будет удалена из текущего пространства. Вложенные доски сохранятся в списке досок.</p>
+      {value.type === 'delete' ? <p className="muted">Доска «{value.board.name}» будет удалена из текущего пространства. Вложенные доски сохранятся в списке досок. {reference && 'Связанные материалы и медиа сцен будут потеряны; проект, сценарий и задачи сохранятся.'}</p>
         : <label className="field">Название<input autoFocus required maxLength={80} value={name} placeholder="Название доски" onChange={event => setName(event.target.value)} /></label>}
       {value.type === 'create' && <div className="field">Шаблон
         <GlassSelect label="Шаблон доски" value={template} options={[{ value: 'blank', label: 'Пустая доска' }, ...templates.map(item => ({ value: item.id, label: item.name }))]}
