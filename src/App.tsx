@@ -22,6 +22,7 @@ import type { EmbedMetadata } from './embeds'
 import type { WorkspaceSnapshot } from './workspaceBackup'
 import { clearStudioBoardReferences, moveToTrash, retainTrashedTiles, trashBoardIds, withoutBoardReferences } from './boardTrash'
 import { applyLanguage, readLanguage, t, type Language } from './language'
+import { createWelcomeBoard } from './welcomeBoard'
 
 const Studio = lazy(() => import('./StudioView'))
 const DataSettings = lazy(() => import('./DataSettings'))
@@ -48,6 +49,7 @@ export default function App() {
   const [studio, setStudio] = useState<StudioData>(emptyStudio)
   const studioHistory = useRef<{past:StudioFrame[];future:StudioFrame[]}>({past:[],future:[]})
   const [allBoards, setBoards] = useState<Board[]>([])
+  const welcome = allBoards.find(board => board.welcome)
   const [trashUndo, setTrashUndo] = useState<string[]>([])
   const [trashNotice, setTrashNotice] = useState(false)
   const [trashConfirmation, setTrashConfirmation] = useState<{ ids: string[]; empty: boolean }>()
@@ -272,7 +274,7 @@ export default function App() {
     setActive(route.entries[at])
   }
 
-  function navigate(destination: string) {
+  function navigate(destination: string, restoring = false) {
     if (!loaded) return
     setBoardMenu(false)
     setJump(undefined)
@@ -281,7 +283,7 @@ export default function App() {
       if (board) return
       id = [...roots].sort((a, b) => b.updated - a.updated)[0]?.id ?? 'sandbox'
     }
-    if (id === active || trashed.has(id)) return
+    if (id === active || (!restoring && trashed.has(id))) return
     setRoute(current => {
       const entries = [...current.entries.slice(Math.max(0, current.at - 98), current.at + 1), id]
       return { entries, at: entries.length - 1 }
@@ -444,6 +446,18 @@ export default function App() {
       else setBoards(current => current.map(item => item.id === id ? { ...item, name, updated: Date.now() } : item))
     }
     setDialog(undefined)
+  }
+
+  function openWelcomeBoard() {
+    setPanel(undefined)
+    if (welcome) {
+      if (welcome.trash) restoreTrashed([welcome.trash.root])
+      navigate(welcome.id, Boolean(welcome.trash))
+      return
+    }
+    const next = createWelcomeBoard()
+    setBoards(current => [...current, next])
+    navigate(next.id)
   }
 
   function trashBoards(targets: Board[]) {
@@ -655,7 +669,8 @@ export default function App() {
     {panel === 'settings' && <Suspense fallback={<WorkspaceDialog title={t('workspaceSettings')} close={() => setPanel(undefined)}>
       <p className="workspace-dialog-note" role="status">{t('loadingSettings')}</p>
     </WorkspaceDialog>}>
-      <DataSettings close={() => setPanel(undefined)} appearance={appearance} setAppearance={setAppearance} language={language} setLanguage={changeLanguage} snap={snapObjects} setSnap={changeSnap} snapshot={snapshot} restore={importBackup} />
+      <DataSettings close={() => setPanel(undefined)} appearance={appearance} setAppearance={setAppearance} language={language} setLanguage={changeLanguage} snap={snapObjects} setSnap={changeSnap} snapshot={snapshot} restore={importBackup}
+        welcomeAction={{ label: t(welcome?.trash ? 'restoreWelcomeBoard' : welcome ? 'openWelcomeBoard' : 'createWelcomeBoard'), run: openWelcomeBoard }} />
     </Suspense>}
     {trashNotice && trashUndo.length > 0 && <div className="trash-notice" role="status">
       <span>{t('boardsMovedToTrash', trashUndo.length)}</span>

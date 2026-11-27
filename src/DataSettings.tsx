@@ -1,6 +1,6 @@
 import { languages, LocalizedError, t, type Language, type MessageKey } from './language'
 import { useEffect, useRef, useState } from 'react'
-import { Archive, Download, HardDrive, PanelTop, Settings2, Upload } from 'lucide-react'
+import { Archive, Compass, Download, HardDrive, PanelTop, Settings2, Upload } from 'lucide-react'
 import { GlassSelect } from './GlassSelect'
 import { WorkspaceDialog } from './ProductivityDialogs'
 import { dockEdges, readDockEdge, writeDockEdge, type DockEdge } from './ToolSettingsDock'
@@ -10,7 +10,8 @@ import { accents, themes, type Appearance } from './preferences'
 
 const languageLabels = { ru: 'russian', en: 'english' } as const
 
-export default function DataSettings({ close, snap, setSnap, snapshot, restore, appearance, setAppearance, language, setLanguage }: {
+export default function DataSettings({ close, snap, setSnap, snapshot, restore, appearance, setAppearance, language, setLanguage, welcomeAction }: {
+  welcomeAction: { label: string; run: () => void }
   language: Language; setLanguage: (value: Language) => void
   appearance: Appearance; setAppearance: (value: Appearance) => void
   close: () => void; snap: boolean; setSnap: (enabled: boolean) => void
@@ -86,6 +87,12 @@ export default function DataSettings({ close, snap, setSnap, snapshot, restore, 
             change={edge => { setDock(edge); writeDockEdge(edge) }} disabled={busy} />
         </div>
         <label className="setting-row">{t('snapObjects')}<input type="checkbox" checked={snap} disabled={busy} onChange={event => setSnap(event.target.checked)} /></label>
+      </section>
+      <section aria-labelledby="welcome-settings">
+        <h3 id="welcome-settings"><Compass size={15} /> {t('welcomeSettings')}</h3>
+        <div className="backup-actions">
+          <button type="button" className="button" disabled={busy} onClick={welcomeAction.run}>{welcomeAction.label}</button>
+        </div>
       </section>
       <section aria-labelledby="storage-settings">
         <h3 id="storage-settings"><HardDrive size={15} /> {t('localStorage')}{size && <span>{size}</span>}</h3>

@@ -77,6 +77,12 @@ Trashed boards keep their original IDs, nesting, camera, media and shared note l
 
 Settings switch the system interface between Russian and English immediately and store the choice locally. Dates, numbers and built-in options use the selected locale. Names and content stored on boards, in templates and in Studio retain their saved text.
 
+## First launch
+
+A new local workspace starts on the Welcome Board. It uses ordinary editable cards and connections to demonstrate panning, moving cards, drawing, text editing, images, documents, tables and links. The initial canvas fits the composition. The board uses the current language when created and its text is saved as board content.
+
+Settings open an existing Welcome Board, restore it from Trash, or create one when it is absent. Existing workspaces receive a Welcome Board only through Settings.
+
 ## Content Studio
 
 The Studio overview prioritizes current projects, upcoming publications and recent materials. The idea bank and production views share project filters. Status changes are available from the project as well as by dragging between Kanban columns. Project details contain script, storyboard, material and task tabs, with linked reference boards using the regular canvas. Calendar dates are optional. Right-click empty space in Projects or the Idea Bank to create the corresponding item.

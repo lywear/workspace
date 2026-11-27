@@ -47,6 +47,7 @@ const board = z.object({
   id, name: text, color: text, updated: z.number(), nested: z.boolean().optional(), nestedModified: z.boolean().optional(), favorite: z.boolean().optional(), formerInbox: z.boolean().optional(),
   cards: z.array(card), connections: z.array(z.object({ id, from: id, to: id, fromSide: side.optional(), toSide: side.optional() })),
   releasedBoardIds: z.array(id).optional(), camera: camera.optional(),
+  welcome: z.literal(true).optional(),
   trash: z.object({ root: id, deletedAt: z.number().int().min(0).max(8_640_000_000_000_000) }).optional(),
 })
 const template = z.object({ id, name: text, board, branches: z.array(board) })

@@ -204,8 +204,10 @@ export function mergeBackup(current: Workspace, saved: WorkspaceSnapshot) {
   const boardIds = remap(current.boards.map(board => board.id), saved.workspace.boards.map(board => board.id))
   const noteIds = remap(Object.keys(previous), Object.keys(notes))
   const templateIds = remap((current.templates ?? []).map(item => item.id), (saved.workspace.templates ?? []).map(item => item.id))
+  const welcomeId = current.boards.some(board => board.welcome) ? undefined : saved.workspace.boards.find(board => board.welcome)?.id
   const boards = saved.workspace.boards.map(board => ({
     ...board, id: boardIds.get(board.id)!,
+    welcome: board.id === welcomeId ? true as const : undefined,
     trash: board.trash && { ...board.trash, root: boardIds.get(board.trash.root)! },
     releasedBoardIds: board.releasedBoardIds?.flatMap(id => boardIds.has(id) ? [boardIds.get(id)!] : []),
     cards: board.cards.map(card => ({
