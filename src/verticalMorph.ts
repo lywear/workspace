@@ -61,19 +61,21 @@ export function useVerticalMorph(
       select()
     }
     const measure = () => {
-      positions = new Map([...list.querySelectorAll<HTMLElement>(itemSelector)].map(el => [
-        el, { top: axis === 'vertical' ? el.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop : el.getBoundingClientRect().left - list.getBoundingClientRect().left + list.scrollLeft, height: axis === 'vertical' ? el.offsetHeight : el.offsetWidth },
-      ]))
+      const bounds = list.getBoundingClientRect()
+      const scale = (axis === 'vertical' ? bounds.height / list.offsetHeight : bounds.width / list.offsetWidth) || 1
+      positions = new Map([...list.querySelectorAll<HTMLElement>(itemSelector)].map(el => {
+        const rect = el.getBoundingClientRect()
+        const top = axis === 'vertical'
+          ? (rect.top - bounds.top) / scale + list.scrollTop - list.clientTop
+          : (rect.left - bounds.left) / scale + list.scrollLeft - list.clientLeft
+        return [el, { top, height: axis === 'vertical' ? el.offsetHeight : el.offsetWidth }]
+      }))
+      if (hovered && !positions.has(hovered)) hovered = null
+      if (focused && !positions.has(focused)) focused = null
     }
     const update = () => {
       measure()
-      if (target && positions.has(target)) {
-        const next = positions.get(target)!
-        if (top.t === next.top && bottom.t === next.top + next.height) return
-        top.t = next.top
-        bottom.t = next.top + next.height
-        loop.wake()
-      }
+      select(true)
     }
     const observer = new ResizeObserver(update)
     observer.observe(list)
