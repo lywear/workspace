@@ -812,3 +812,28 @@ main { min-width: 0; display: flex; flex-direction: column; height: 100%; }
 @media (max-width: 740px) { .studio-overview { grid-template-columns: 1fr; } .studio-fields { grid-template-columns: repeat(2,minmax(0,1fr)); } .studio-calendar { overflow-x:auto; } }
 .studio { padding-inline-start: calc(var(--sidebar-open) - var(--sidebar-closed) + clamp(4px, 1.4vw, 20px)); }
 @media (max-width: 630px) { .studio { padding-inline-start: 12px; } }
+
+/* Compact vertical settings retain labels and a shared center line. */
+.tool-settings[data-edge="left"] { width: 172px; padding: 6px 10px 10px; }
+.tool-settings[data-edge="left"] .art-controls { justify-items: center; gap: 9px; }
+.tool-settings[data-edge="left"] .art-controls label { flex-direction: column; justify-content: center; gap: 4px; }
+.tool-settings[data-edge="left"] :is(.art-width, .art-toggle, .art-color, .art-confirm) > span,
+.tool-settings[data-edge="left"] [data-compact-option] .glass-select-trigger > span,
+.tool-settings[data-edge="left"] [data-compact-option] .glass-select-trigger > svg { display: inline; }
+.tool-settings[data-edge="left"] [data-compact-option] .glass-select-trigger { width: 100%; display: flex; padding: 4px 8px; }
+.tool-settings[data-edge="left"] :is(.art-toggle, .art-confirm) { width: auto; height: auto; padding: 4px 8px; display: flex; }
+.tool-settings[data-edge="left"] .art-toggle input { position: static; opacity: 1; }
+.tool-settings[data-edge="left"] :is(.glass-compact-icon, .art-toggle > svg, .art-confirm > svg) { display: none; }
+.art-color > span { display: none; }
+.tool-settings[data-edge="left"] .art-color > span { display: inline; }
+.shell { min-height: 0; grid-template-rows: minmax(0, 1fr); }
+.shell > main { min-height: 0; }
+.studio { overscroll-behavior: contain; }
+.studio-script-dialog { max-height: calc(100dvh - 28px); overflow-y: auto; }
+.studio-tabs { position: relative; isolation: isolate; }
+.studio-tabs .studio-highlight { top: 0; bottom: 8px; left: 0; height: auto; width: 0; }
+.studio-tabs button { position: relative; background: transparent; }
+.studio-tabs button:hover, .studio-tabs button[aria-pressed="true"] { background: transparent; }
+.board-menu { position: fixed; right: auto; z-index: 6; max-height: calc(100dvh - 16px); overflow: auto; }
+.board-menu button { position: relative; }
+.board-menu button:hover { background: none; }

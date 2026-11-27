@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Archive, ArrowLeft, ArrowRight, Boxes, Check, ChevronRight, CircleCheck, CircleAlert, Clapperboard, Download, Ellipsis, FolderKanban, GraduationCap, House, Inbox, Keyboard, Layers3, LoaderCircle, Pencil, Plus, Search, Settings2, Star, Trash2, X } from 'lucide-react'
 import Canvas from './Canvas'
 import { BoardPreview } from './BoardPreview'
@@ -10,6 +10,7 @@ import { loadWorkspace, restoreWorkspace, saveBoardCamera, saveWorkspace } from 
 import { SearchDialog, ShortcutsDialog, WorkspaceDialog } from './ProductivityDialogs'
 import { readSnap, writeSnap } from './preferences'
 import { GlassSelect } from './GlassSelect'
+import { useVerticalMorph } from './verticalMorph'
 import { readDockEdge, writeDockEdge } from './ToolSettingsDock'
 import { fromTemplate, saveTemplate, starterTemplates, type BoardTemplate } from './templates'
 import { contentMatches, resolveNotes, stripSharedContent, type NoteChange, type NoteContent, type SharedNotes } from './sharedNotes'
@@ -62,6 +63,7 @@ export default function App() {
   const jumpRevision = useRef(0)
   const sidebarMenuTrigger = useRef<HTMLButtonElement>(null)
   const firstBoardAction = useRef<HTMLButtonElement>(null)
+  const boardMenuTrigger = useRef<HTMLButtonElement>(null)
   const histories = useRef(new Map<string, History>())
   const lastSaved = useRef(0)
   const rawById = useMemo(() => new Map(boards.map(item => [item.id, item])), [boards])
@@ -442,6 +444,7 @@ export default function App() {
                 {item.favorite ? <Star size={16} strokeWidth={1.65} fill='currentColor' /> : <FolderKanban size={16} strokeWidth={1.65} />}<span data-sidebar-label>{item.name}</span>
               </button>
               <button className="icon-button board-more" aria-label={`Действия доски «${item.name}»`} title="Действия доски" aria-expanded={active === item.id && boardMenu === 'sidebar'} aria-controls="workspace-board-menu" onClick={event => {
+                boardMenuTrigger.current = event.currentTarget
                 sidebarMenuTrigger.current = event.detail === 0 ? event.currentTarget : null
                 if (active !== item.id) navigate(item.id)
                 setBoardMenu(active !== item.id || boardMenu !== 'sidebar' ? 'sidebar' : false)
@@ -475,17 +478,17 @@ export default function App() {
             <button className="icon-button" aria-label="Горячие клавиши" title="Горячие клавиши (?)" onClick={() => { setBoardMenu(false); setPanel('shortcuts') }}><Keyboard size={17} /></button>
             <button className="icon-button" aria-label="Настройки Workspace" title="Настройки Workspace" onClick={() => { setBoardMenu(false); setPanel('settings') }}><Settings2 size={17} /></button>
           </div>}
-          {board && <><span className="topbar-divider" /><button className="icon-button board-settings" aria-label="Меню доски" title="Меню доски" aria-expanded={Boolean(boardMenu)} onClick={() => setBoardMenu(boardMenu ? false : 'topbar')}><Ellipsis size={20} /></button></>}
+          {board && <><span className="topbar-divider" /><button className="icon-button board-settings" aria-label="Меню доски" title="Меню доски" aria-expanded={Boolean(boardMenu)} onClick={event => { boardMenuTrigger.current = event.currentTarget; setBoardMenu(boardMenu ? false : 'topbar') }}><Ellipsis size={20} /></button></>}
           {boardMenu && board && <>
             <button className="dismiss-menu" aria-label="Закрыть меню доски" onClick={() => setBoardMenu(false)} />
-            <div className="popover board-menu" id="workspace-board-menu">
+            <BoardMenu trigger={boardMenuTrigger}>
               {board.id !== inboxId && <button ref={firstBoardAction} onClick={() => { setDialog({ type: 'rename', board }); setBoardMenu(false) }}><Pencil size={16} /> Переименовать</button>}
               {board.id !== inboxId && <button onClick={() => toggleFavorite(board.id)}><Star size={16} /> {board.favorite ? 'Убрать из избранного' : 'Добавить в избранное'}</button>}
               <button type="button" role="menuitemcheckbox" aria-checked={snapObjects} onClick={() => changeSnap(!snapObjects)}><span className="menu-check" aria-hidden="true">{snapObjects && <Check size={12} />}</span>Привязка объектов</button>
               <button onClick={() => { setDialog({ type: 'template', board }); setBoardMenu(false) }}><Layers3 size={16} /> Сохранить как шаблон</button>
               <button onClick={() => { setBoardMenu(false); setExportBoard(board.id) }}><Download size={16} /> Экспорт доски</button>
               {board.id !== inboxId && ![...studio.ideas,...studio.projects].some(item=>item.boardId===board.id) && <button className="danger-text" onClick={() => { setDialog({ type: 'delete', board }); setBoardMenu(false) }}><Trash2 size={16} /> Удалить доску</button>}
-            </div>
+            </BoardMenu>
           </>}
         </div>
       </header>
@@ -535,6 +538,24 @@ function Home({ boards, navigate, create }: { boards: Board[]; navigate: (id: st
       </section>
     </div>
   </div>
+}
+
+function BoardMenu({trigger,children}:{trigger:React.RefObject<HTMLButtonElement | null>;children:React.ReactNode}) {
+  const menu=useRef<HTMLDivElement>(null)
+  useVerticalMorph(menu, 'button', '[data-no-default]', true)
+  useLayoutEffect(()=>{
+    const place=()=>{
+      const anchor=trigger.current, panel=menu.current
+      if(!anchor || !panel)return
+      const rect=anchor.getBoundingClientRect(), inset=8
+      const x=rect.right+inset+panel.offsetWidth <= innerWidth-inset ? rect.right+inset : rect.left-panel.offsetWidth-inset
+      panel.style.left=`${Math.max(inset,Math.min(x,innerWidth-panel.offsetWidth-inset))}px`
+      panel.style.top=`${Math.max(inset,Math.min(rect.top,innerHeight-panel.offsetHeight-inset))}px`
+    }
+    place(); window.addEventListener('resize',place); window.addEventListener('scroll',place,true)
+    return ()=>{window.removeEventListener('resize',place);window.removeEventListener('scroll',place,true)}
+  },[trigger])
+  return <div ref={menu} className="popover board-menu" id="workspace-board-menu"><div className="menu-highlight" data-morph-marker aria-hidden="true" hidden/>{children}</div>
 }
 
 function BoardForm({ value, templates, onClose, onSubmit }: {
